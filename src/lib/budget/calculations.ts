@@ -1,15 +1,42 @@
 import Decimal from "decimal.js";
-import type { Budget, BudgetCategory, BudgetStatus, CategorySynthesis, DashboardTotals } from "./types";
+import type {
+  Budget,
+  BudgetCategory,
+  BudgetStatus,
+  CategorySynthesis,
+  DashboardTotals,
+  InvoiceAllocationInput,
+  InvoiceStatus,
+} from "./types";
+import { REALIZED_STATUSES } from "./types";
 
 /** Points added to the theoretical time-elapsed rate before a category turns orange. */
 export const DEFAULT_ALERT_MARGIN_POINTS = 10;
 
-function toDecimal(value: number | string): Decimal {
+export function toDecimal(value: number | string): Decimal {
   return new Decimal(value);
 }
 
-function round2(value: Decimal): number {
+export function round2(value: Decimal): number {
   return value.toDecimalPlaces(2).toNumber();
+}
+
+/** Whether an invoice in this status counts toward the realized budget (section 4). */
+export function isRealizedStatus(status: InvoiceStatus): boolean {
+  return REALIZED_STATUSES.includes(status);
+}
+
+/**
+ * The sum of an invoice's category allocations (HT) must equal its own HT
+ * amount — an invoice split across categories can't allocate more or less
+ * than it's actually worth.
+ */
+export function validateAllocationSum(
+  invoiceAmountHT: number | string,
+  allocations: Pick<InvoiceAllocationInput, "amount_ht">[]
+): boolean {
+  const sum = allocations.reduce((acc, a) => acc.plus(toDecimal(a.amount_ht)), new Decimal(0));
+  return sum.minus(toDecimal(invoiceAmountHT)).abs().lessThanOrEqualTo(0.01);
 }
 
 /**

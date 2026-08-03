@@ -118,6 +118,11 @@ create table if not exists public.invoices (
   organization_id uuid not null references public.organizations (id) on delete cascade,
   document_id uuid references public.documents (id) on delete cascade,
   fiscal_year_id uuid not null references public.fiscal_years (id),
+  -- Denormalized supplier name, always set directly (manual entry or OCR
+  -- extraction). supplier_id is filled in once the supplier is matched/
+  -- deduplicated against public.suppliers (classification module) — until
+  -- then it stays null, so invoices never depend on supplier management.
+  supplier_name text not null,
   supplier_id uuid references public.suppliers (id),
   invoice_number text,
   document_date date,

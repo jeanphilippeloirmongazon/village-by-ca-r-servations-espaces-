@@ -255,19 +255,19 @@ intégré au réalisé tant que non tranché.
 
 ## 10. Plan de développement par étapes
 
-| Étape | Contenu | Sortie |
-|---|---|---|
-| 0 | Ce document | analyse validée |
-| 1 | Schéma SQL complet (migrations), rôles Auth, RLS, seed des 8 catégories + budgets 2026 | base fonctionnelle |
-| 2 | Dashboard (lecture seule, données de démo) : indicateurs + tableau + graphiques | 1re page utile |
-| 3 | Écran Factures (CRUD manuel, sans PDF) + synthèse mensuelle + prévisionnel | gestion sans import |
-| 4 | Upload PDF + extraction texte natif (sans OCR) + parsing + contrôle cohérence | import "PDF texte" |
-| 5 | OCR (tesseract.js) pour PDF scannés | import PDF complet |
-| 6 | Classification automatique + règles + ventilation multi-catégorie | affectation assistée |
-| 7 | Détection de doublons + documents exclus | fiabilisation |
-| 8 | Import Excel historique + exports Excel/CSV/PDF | bascule depuis l'existant |
-| 9 | Administration (utilisateurs/rôles), journal d'audit | sécurité/gouvernance |
-| 10 | Tests (règles de calcul, doublons, RLS), jeu de démo complet | recette |
+| Étape | Contenu | Sortie | Statut |
+|---|---|---|---|
+| 0 | Ce document | analyse validée | ✅ livré |
+| 1 | Schéma SQL complet (migrations), rôles Auth, RLS, seed des 8 catégories + budgets 2026 | base fonctionnelle | ✅ livré |
+| 2 | Dashboard (lecture seule, données de démo) : indicateurs + tableau + graphiques | 1re page utile | ✅ livré |
+| 3 | Écran Factures (CRUD manuel, sans PDF) + synthèse mensuelle + prévisionnel | gestion sans import | 🟡 Factures + synthèse mensuelle livrés ; écran prévisionnel dédié (méthodes/saisie manuelle) restant |
+| 4 | Upload PDF + extraction texte natif (sans OCR) + parsing + contrôle cohérence | import "PDF texte" | à venir |
+| 5 | OCR (tesseract.js) pour PDF scannés | import PDF complet | à venir |
+| 6 | Classification automatique + règles + ventilation multi-catégorie | affectation assistée | 🟡 ventilation multi-catégorie livrée à l'étape 3 ; suggestion automatique + règles restantes |
+| 7 | Détection de doublons + documents exclus | fiabilisation | à venir |
+| 8 | Import Excel historique + exports Excel/CSV/PDF | bascule depuis l'existant | à venir |
+| 9 | Administration (utilisateurs/rôles), journal d'audit | sécurité/gouvernance | à venir |
+| 10 | Tests (règles de calcul, doublons, RLS), jeu de démo complet | recette | 🟡 tests de calcul (budget + synthèse mensuelle) livrés ; doublons/RLS restants |
 
 ---
 

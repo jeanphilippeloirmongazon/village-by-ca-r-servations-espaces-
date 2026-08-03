@@ -43,8 +43,15 @@ navigateur (perdues au rechargement de la page).
 - **Suivi budgétaire** (`/budget`) : dashboard budget contre réalisé du
   Village by CA (8 lignes budgétaires 2026), voir `docs/budget-tracking/` pour
   l'analyse fonctionnelle et technique complète et le plan de développement
-  par étapes. Module 1 (schéma SQL + dashboard) livré ; l'import PDF/OCR,
-  la gestion des factures et l'administration arrivent aux étapes suivantes.
+  par étapes.
+  - `/budget` — dashboard (KPIs, tableau de synthèse, graphiques).
+  - `/budget/factures` — gestion des factures (CRUD manuel, filtres,
+    sélection multiple pour changement de statut en masse, ventilation
+    d'une facture sur plusieurs catégories, historique des modifications).
+  - `/budget/synthese` — synthèse mensuelle (réalisé par catégorie et par
+    mois, détail HT/TVA/TTC/cumul/écarts par catégorie).
+  - Import PDF/OCR et administration (rôles, règles de classification,
+    doublons) arrivent aux étapes suivantes du plan.
 
 ## Structure
 
@@ -63,6 +70,8 @@ navigateur (perdues au rechargement de la page).
 npm test
 ```
 
-Couvre pour l'instant les règles de calcul budgétaire
-(`src/lib/budget/calculations.test.ts`) : taux théorique, seuils de statut
-(vert/orange/rouge/gris), méthodes de prévisionnel, cohérence HT+TVA=TTC.
+Couvre les règles de calcul budgétaire (`src/lib/budget/calculations.test.ts`) :
+taux théorique, seuils de statut (vert/orange/rouge/gris), méthodes de
+prévisionnel, cohérence HT+TVA=TTC ; et la synthèse mensuelle
+(`src/lib/budget/monthly-synthesis.test.ts`) : agrégation par mois, exclusion
+des factures non validées, cumul et écarts au budget.

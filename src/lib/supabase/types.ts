@@ -50,6 +50,46 @@ export type BudgetRow = {
   updated_at: string;
 };
 
+export type InvoiceRow = {
+  id: string;
+  organization_id: string;
+  document_id: string | null;
+  fiscal_year_id: string;
+  supplier_name: string;
+  supplier_id: string | null;
+  invoice_number: string | null;
+  document_date: string | null;
+  invoice_date: string | null;
+  accounting_month: string | null;
+  description: string | null;
+  amount_ht: number;
+  vat_amount: number;
+  amount_ttc: number;
+  vat_rate: number | null;
+  currency: string;
+  document_type: string | null;
+  purchase_order_number: string | null;
+  period_covered: string | null;
+  status: string;
+  confidence_score: number | null;
+  amounts_consistent: boolean;
+  comment: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type InvoiceAllocationRow = {
+  id: string;
+  invoice_id: string;
+  category_id: string;
+  amount_ht: number;
+  vat_amount: number;
+  confidence_score: number | null;
+  suggested_by: string | null;
+  comment: string | null;
+  created_at: string;
+};
+
 export type Database = {
   public: {
     Tables: {
@@ -96,6 +136,28 @@ export type Database = {
             columns: ["category_id"];
             isOneToOne: false;
             referencedRelation: "budget_categories";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      invoices: {
+        Row: InvoiceRow;
+        Insert: Partial<InvoiceRow> &
+          Pick<InvoiceRow, "organization_id" | "fiscal_year_id" | "supplier_name" | "amount_ht" | "vat_amount" | "amount_ttc">;
+        Update: Partial<InvoiceRow>;
+        Relationships: [];
+      };
+      invoice_allocations: {
+        Row: InvoiceAllocationRow;
+        Insert: Partial<InvoiceAllocationRow> &
+          Pick<InvoiceAllocationRow, "invoice_id" | "category_id" | "amount_ht">;
+        Update: Partial<InvoiceAllocationRow>;
+        Relationships: [
+          {
+            foreignKeyName: "invoice_allocations_invoice_id_fkey";
+            columns: ["invoice_id"];
+            isOneToOne: false;
+            referencedRelation: "invoices";
             referencedColumns: ["id"];
           },
         ];

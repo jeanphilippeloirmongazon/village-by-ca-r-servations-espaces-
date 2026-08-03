@@ -1,10 +1,10 @@
-import type { Budget, BudgetCategory, MonthlyRealized, TopExpense } from "./types";
+import type { Budget, BudgetCategory } from "./types";
 
 // Demo data used when Supabase isn't configured (see isSupabaseConfigured),
 // so the dashboard is fully usable out of the box. Mirrors the same fallback
 // pattern as src/lib/spaces-fallback.ts for the reservation app.
 
-const ORG_ID = "00000000-0000-0000-0000-000000000001";
+export const ORG_ID = "00000000-0000-0000-0000-000000000001";
 
 export const FALLBACK_FISCAL_YEAR = {
   id: "fallback-fy-2026",
@@ -36,21 +36,6 @@ export const FALLBACK_BUDGETS: Budget[] = [
   { id: "budget-impots", category_id: "cat-impots", fiscal_year_id: FALLBACK_FISCAL_YEAR.id, annual_amount_ht: 7500, monthly_amount_ht: 625 },
 ];
 
-// Illustrative realized-to-date figures (roughly through July 2026), spread
-// across categories to show green / orange / red / gray in the demo.
-export const FALLBACK_REALIZED_HT: Record<string, number> = {
-  "cat-loyer": 29166.67, // on pace, green
-  "cat-charges": 16500, // ahead of pace, orange
-  "cat-maintenance": 5200, // over budget, red
-  "cat-prestataires": 9800, // green
-  "cat-animation": 24500, // over budget, red
-  "cat-refacturation": 11000, // green
-  "cat-commun": 0, // no spend yet, still green (0% consumed)
-  "cat-impots": 7500, // exactly at budget, red
-};
-
-export const FALLBACK_VAT_RATE = 0.2;
-
 // A pure linear extrapolation (realized ÷ theoretical rate) always forecasts
 // past the budget the moment consumption crosses the orange margin — the
 // "orange" state only exists when the forecast comes from a different method
@@ -60,23 +45,3 @@ export const FALLBACK_VAT_RATE = 0.2;
 export const FALLBACK_FORECAST_OVERRIDE: Record<string, number> = {
   "cat-charges": 20500,
 };
-
-export const FALLBACK_MONTHLY_REALIZED: MonthlyRealized[] = FALLBACK_CATEGORIES.flatMap((category) => {
-  const yearTotal = FALLBACK_REALIZED_HT[category.id] ?? 0;
-  const monthsElapsed = 7; // through July
-  const perMonth = yearTotal / monthsElapsed;
-  return Array.from({ length: monthsElapsed }, (_, i) => ({
-    month: i + 1,
-    categoryId: category.id,
-    amountHT: Math.round(perMonth * 100) / 100,
-    vat: Math.round(perMonth * FALLBACK_VAT_RATE * 100) / 100,
-  }));
-});
-
-export const FALLBACK_TOP_EXPENSES: TopExpense[] = [
-  { invoiceId: "inv-1", supplierName: "SCI Village Immo", categoryName: "Loyer", date: "2026-07-01", amountTTC: 5000 * 1.2 },
-  { invoiceId: "inv-2", supplierName: "Traiteur Alsace Réception", categoryName: "Animation, réception et communication", date: "2026-06-12", amountTTC: 4200 * 1.2 },
-  { invoiceId: "inv-3", supplierName: "EDF Entreprises", categoryName: "Charges locatives", date: "2026-05-20", amountTTC: 3100 * 1.2 },
-  { invoiceId: "inv-4", supplierName: "Cabinet Fiduciaire Est", categoryName: "Autres prestataires", date: "2026-04-15", amountTTC: 2800 * 1.2 },
-  { invoiceId: "inv-5", supplierName: "Entreprise BTP Rénov", categoryName: "Maintenance, entretien et réparation", date: "2026-03-08", amountTTC: 2600 * 1.2 },
-];
