@@ -90,6 +90,23 @@ export type InvoiceAllocationRow = {
   created_at: string;
 };
 
+export type DocumentRow = {
+  id: string;
+  organization_id: string;
+  file_name: string;
+  storage_path: string;
+  file_hash: string;
+  file_size_bytes: number | null;
+  status: string;
+  ocr_used: boolean;
+  raw_text: string | null;
+  uploaded_by: string | null;
+  uploaded_at: string;
+  processed_at: string | null;
+  error_message: string | null;
+  duplicate_of_document_id: string | null;
+};
+
 export type Database = {
   public: {
     Tables: {
@@ -161,6 +178,13 @@ export type Database = {
             referencedColumns: ["id"];
           },
         ];
+      };
+      documents: {
+        Row: DocumentRow;
+        Insert: Partial<DocumentRow> &
+          Pick<DocumentRow, "organization_id" | "file_name" | "storage_path" | "file_hash">;
+        Update: Partial<DocumentRow>;
+        Relationships: [];
       };
     };
     Views: Record<string, never>;

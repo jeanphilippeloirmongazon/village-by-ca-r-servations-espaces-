@@ -261,7 +261,7 @@ intégré au réalisé tant que non tranché.
 | 1 | Schéma SQL complet (migrations), rôles Auth, RLS, seed des 8 catégories + budgets 2026 | base fonctionnelle | ✅ livré |
 | 2 | Dashboard (lecture seule, données de démo) : indicateurs + tableau + graphiques | 1re page utile | ✅ livré |
 | 3 | Écran Factures (CRUD manuel, sans PDF) + synthèse mensuelle + prévisionnel | gestion sans import | 🟡 Factures + synthèse mensuelle livrés ; écran prévisionnel dédié (méthodes/saisie manuelle) restant |
-| 4 | Upload PDF + extraction texte natif (sans OCR) + parsing + contrôle cohérence | import "PDF texte" | à venir |
+| 4 | Upload PDF + extraction texte natif (sans OCR) + parsing + contrôle cohérence | import "PDF texte" | ✅ livré (voir §11 pour les limites observées) |
 | 5 | OCR (tesseract.js) pour PDF scannés | import PDF complet | à venir |
 | 6 | Classification automatique + règles + ventilation multi-catégorie | affectation assistée | 🟡 ventilation multi-catégorie livrée à l'étape 3 ; suggestion automatique + règles restantes |
 | 7 | Détection de doublons + documents exclus | fiabilisation | à venir |
@@ -299,3 +299,31 @@ intégré au réalisé tant que non tranché.
   de saturer les fonctions serverless — le temps de traitement total sera de
   plusieurs minutes, pas instantané, ce qui est communiqué à l'utilisateur via
   la barre de progression.
+
+## 12. Retour d'expérience — module 4 (import PDF texte natif)
+
+- **Extraction** : `pdf-parse` v2 (classe `PDFParse`, moteur pdf.js) fonctionne
+  bien pour le texte natif, mais résout son fichier worker
+  (`pdf.worker.mjs`) par un chemin relatif à `node_modules` au runtime —
+  Turbopack/webpack le bundlent et cassent cette résolution
+  (`Cannot find module .../pdf.worker.mjs`). Corrigé en ajoutant `pdf-parse`
+  à `serverExternalPackages` dans `next.config.ts` (le paquet est alors
+  chargé via `require` natif, hors bundle). À garder à l'esprit pour tout
+  futur paquet basé sur pdf.js.
+- **Parsing heuristique** (`src/lib/budget/invoice-parser.ts`) : extraction
+  par expressions régulières sur le texte brut — fonctionne bien sur des
+  factures françaises propres et bien structurées (montants HT/TVA/TTC,
+  date, n° de facture, fournisseur), mais reste approximative : le
+  fournisseur est deviné (première ligne plausible du texte, confiance
+  0.4 seulement), et une mise en page inhabituelle ou un OCR de mauvaise
+  qualité (module 5) dégradera nettement la précision. C'est pour cela que
+  rien n'est jamais auto-validé : un score de confiance global sous 60 %,
+  des champs HT/TTC manquants, ou une incohérence HT+TVA≠TTC basculent
+  systématiquement la facture en « À vérifier ».
+- **Catégorisation** : les factures importées n'ont volontairement aucune
+  ventilation par catégorie à la création (l'extraction ne devine pas la
+  catégorie budgétaire) — le Gestionnaire l'assigne dans `/budget/factures`.
+  La suggestion automatique par règles/historique est le module 6.
+- **Doublons** : seule l'empreinte SHA-256 du fichier est vérifiée à
+  l'import (doublon exact). La détection par similarité (n° facture,
+  montant, date, texte) sur des fichiers différents reste le module 7.

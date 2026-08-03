@@ -89,9 +89,19 @@ create table if not exists public.suppliers (
 -- Documents (1 row per imported PDF) and invoices (extracted structured data)
 -- ---------------------------------------------------------------------------
 
-create type public.document_status as enum (
+-- An invoice's lifecycle (imported → to_review/validated → accounted, or
+-- rejected/duplicate/excluded) is distinct from a document's own processing
+-- lifecycle below — kept as separate enums rather than one shared status.
+create type public.invoice_status as enum (
   'pending', 'processing', 'imported', 'to_review', 'validated',
   'accounted', 'rejected', 'duplicate', 'excluded'
+);
+
+-- A document is the raw uploaded PDF; its status tracks the
+-- upload → extraction → parsing pipeline (module 3), not the resulting
+-- invoice's own review/validation lifecycle above.
+create type public.document_processing_status as enum (
+  'pending', 'processing', 'imported', 'to_review', 'duplicate', 'error'
 );
 
 create table if not exists public.documents (
@@ -101,13 +111,17 @@ create table if not exists public.documents (
   storage_path text not null,
   file_hash text not null,
   file_size_bytes bigint,
-  status public.document_status not null default 'pending',
+  status public.document_processing_status not null default 'pending',
   ocr_used boolean not null default false,
   raw_text text,
   uploaded_by uuid references public.profiles (id),
   uploaded_at timestamptz not null default now(),
   processed_at timestamptz,
   error_message text,
+  -- Set when a hash-identical upload short-circuits the pipeline (see
+  -- section 8 of the analysis doc). Fuzzy duplicate matching across
+  -- distinct files is duplicate_candidates below (module 7).
+  duplicate_of_document_id uuid references public.documents (id),
   constraint documents_unique_hash unique (organization_id, file_hash)
 );
 
@@ -137,7 +151,7 @@ create table if not exists public.invoices (
   document_type text,
   purchase_order_number text,
   period_covered text,
-  status public.document_status not null default 'imported',
+  status public.invoice_status not null default 'imported',
   confidence_score numeric(3, 2),
   amounts_consistent boolean generated always as (
     abs((amount_ht + vat_amount) - amount_ttc) <= 0.01

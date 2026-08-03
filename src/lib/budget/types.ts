@@ -195,3 +195,48 @@ export type CategoryMonthlySynthesis = {
   totalBudgetHT: number;
   totalVarianceHT: number;
 };
+
+// ---------------------------------------------------------------------------
+// Documents (module 3 — PDF upload, native-text extraction and parsing).
+// ---------------------------------------------------------------------------
+
+export type DocumentStatus =
+  | "pending"
+  | "processing"
+  | "imported"
+  | "to_review"
+  | "duplicate"
+  | "error";
+
+export const DOCUMENT_STATUS_LABELS: Record<DocumentStatus, string> = {
+  pending: "En attente",
+  processing: "En cours d'analyse",
+  imported: "Importé",
+  to_review: "À vérifier",
+  duplicate: "Doublon",
+  error: "Erreur",
+};
+
+export type DocumentRecord = {
+  id: string;
+  file_name: string;
+  file_hash: string;
+  file_size_bytes: number;
+  status: DocumentStatus;
+  ocr_used: boolean;
+  raw_text: string | null;
+  error_message: string | null;
+  uploaded_at: string;
+  processed_at: string | null;
+  invoice_id: string | null;
+  duplicate_of_document_id: string | null;
+};
+
+export type ImportResult = {
+  documentId: string;
+  fileName: string;
+  status: DocumentStatus;
+  message: string;
+  invoiceId: string | null;
+  confidenceScore: number | null;
+};

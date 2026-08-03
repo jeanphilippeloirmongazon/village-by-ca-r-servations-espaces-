@@ -163,13 +163,16 @@ function recordHistory(invoiceId: string, action: string, detail: string) {
   });
 }
 
-export function createFallbackInvoice(input: InvoiceInput): Invoice {
+export function createFallbackInvoice(
+  input: InvoiceInput,
+  meta?: { documentId?: string; confidenceScore?: number }
+): Invoice {
   const id = `inv-${nextId++}`;
   const now = new Date().toISOString();
   const newInvoice: Invoice = {
     id,
     fiscal_year_id: input.fiscal_year_id,
-    document_id: null,
+    document_id: meta?.documentId ?? null,
     supplier_name: input.supplier_name,
     invoice_number: input.invoice_number,
     document_date: input.document_date,
@@ -185,7 +188,7 @@ export function createFallbackInvoice(input: InvoiceInput): Invoice {
     purchase_order_number: input.purchase_order_number,
     period_covered: input.period_covered,
     status: input.status,
-    confidence_score: 1, // manually entered, fully certain
+    confidence_score: meta?.confidenceScore ?? 1, // 1 = manually entered, fully certain
     comment: input.comment,
     created_at: now,
     updated_at: now,
