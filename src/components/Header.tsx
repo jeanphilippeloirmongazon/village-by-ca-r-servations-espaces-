@@ -11,6 +11,9 @@ export default function Header() {
           <Link href="/" className="hover:underline">
             Calendrier
           </Link>
+          <Link href="/plan" className="hover:underline">
+            Plan
+          </Link>
           <Link href="/reserver" className="hover:underline">
             Réserver un espace
           </Link>
