@@ -40,10 +40,29 @@ navigateur (perdues au rechargement de la page).
   des espaces » affichant tous les espaces ou uniquement celui filtré.
 - **Réservation** (`/reserver`) : formulaire de réservation affichant la
   capacité et la description de l'espace sélectionné sous le menu déroulant.
+- **Suivi budgétaire** (`/budget`) : dashboard budget contre réalisé du
+  Village by CA (8 lignes budgétaires 2026), voir `docs/budget-tracking/` pour
+  l'analyse fonctionnelle et technique complète et le plan de développement
+  par étapes. Module 1 (schéma SQL + dashboard) livré ; l'import PDF/OCR,
+  la gestion des factures et l'administration arrivent aux étapes suivantes.
 
 ## Structure
 
 - `src/app` — pages Next.js (App Router)
-- `src/components` — composants UI (calendrier, filtres, formulaire, tooltip)
+- `src/components` — composants UI (calendrier, filtres, formulaire, tooltip,
+  `src/components/budget` pour le dashboard budgétaire)
 - `src/lib` — accès aux données (Supabase + fallback local), types, utilitaires
-- `supabase/schema.sql` — schéma SQL et données de seed
+  (`src/lib/budget` pour les règles de calcul et l'accès aux données budgétaires)
+- `supabase/schema.sql` — schéma SQL et données de seed (réservation d'espaces)
+- `supabase/budget-schema.sql` — schéma SQL, RLS et seed du suivi budgétaire
+- `docs/budget-tracking/` — analyse fonctionnelle et technique du suivi budgétaire
+
+## Tests
+
+```bash
+npm test
+```
+
+Couvre pour l'instant les règles de calcul budgétaire
+(`src/lib/budget/calculations.test.ts`) : taux théorique, seuils de statut
+(vert/orange/rouge/gris), méthodes de prévisionnel, cohérence HT+TVA=TTC.

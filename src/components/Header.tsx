@@ -17,6 +17,9 @@ export default function Header() {
           <Link href="/reserver" className="hover:underline">
             Réserver un espace
           </Link>
+          <Link href="/budget" className="hover:underline">
+            Suivi budgétaire
+          </Link>
         </nav>
       </div>
     </header>
