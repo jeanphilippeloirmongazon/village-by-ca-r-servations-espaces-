@@ -262,7 +262,7 @@ intégré au réalisé tant que non tranché.
 | 2 | Dashboard (lecture seule, données de démo) : indicateurs + tableau + graphiques | 1re page utile | ✅ livré |
 | 3 | Écran Factures (CRUD manuel, sans PDF) + synthèse mensuelle + prévisionnel | gestion sans import | 🟡 Factures + synthèse mensuelle livrés ; écran prévisionnel dédié (méthodes/saisie manuelle) restant |
 | 4 | Upload PDF + extraction texte natif (sans OCR) + parsing + contrôle cohérence | import "PDF texte" | ✅ livré (voir §11 pour les limites observées) |
-| 5 | OCR (tesseract.js) pour PDF scannés | import PDF complet | à venir |
+| 5 | OCR (tesseract.js) pour PDF scannés | import PDF complet | ✅ livré (français uniquement, voir §12) |
 | 6 | Classification automatique + règles + ventilation multi-catégorie | affectation assistée | 🟡 ventilation multi-catégorie livrée à l'étape 3 ; suggestion automatique + règles restantes |
 | 7 | Détection de doublons + documents exclus | fiabilisation | à venir |
 | 8 | Import Excel historique + exports Excel/CSV/PDF | bascule depuis l'existant | à venir |
@@ -281,15 +281,17 @@ intégré au réalisé tant que non tranché.
   l'infra existante, un seul déploiement), avec son propre schéma de tables et
   sa propre authentification, sans toucher aux routes de réservation. **Confirme-tu
   ce choix ?** (alternative : projet Supabase séparé, ou dépôt séparé.)
-- **OCR** : pas de clé d'API cloud n'est configurée dans cet environnement.
-  Je pars sur `tesseract.js` (open-source, local, gratuit) pour l'OCR des PDF
-  scannés — qualité correcte sur des factures propres, mais nettement en
+- **OCR** : implémenté avec `tesseract.js` (open-source, local, gratuit,
+  aucune clé d'API requise) — voir §12 pour le détail technique. Qualité
+  correcte sur des factures propres et bien contrastées, mais nettement en
   dessous d'un service cloud (Google Document AI, AWS Textract, Azure Form
   Recognizer) sur des scans de mauvaise qualité, tickets manuscrits ou mise en
-  page complexe. J'architecture l'extraction derrière une interface
-  `OcrProvider` remplaçable, pour brancher un service payant plus tard sans
-  réécrire le pipeline. **À valider : cette limite de qualité est-elle
-  acceptable pour démarrer ?**
+  page complexe ; c'est pourquoi la confiance OCR est combinée à celle du
+  parsing et qu'un score insuffisant bascule toujours la facture en
+  « À vérifier » plutôt que d'être auto-validée. Un service cloud pourrait être
+  branché plus tard en remplaçant `src/lib/budget/ocr.ts` sans toucher au
+  reste du pipeline (le parsing par expressions régulières et le contrôle de
+  cohérence sont indépendants de la source du texte).
 - **Authentification** : l'app actuelle n'a aucun compte utilisateur. Je
   proposerai Supabase Auth (email/mot de passe) avec une table `profiles.role`
   — création des comptes par l'Administrateur (pas d'auto-inscription, vu la
@@ -327,3 +329,52 @@ intégré au réalisé tant que non tranché.
 - **Doublons** : seule l'empreinte SHA-256 du fichier est vérifiée à
   l'import (doublon exact). La détection par similarité (n° facture,
   montant, date, texte) sur des fichiers différents reste le module 7.
+
+## 13. Retour d'expérience — module 5 (OCR)
+
+- **Moteur** : `tesseract.js` (moteur Tesseract compilé en WebAssembly),
+  langue française uniquement (`fra`), limité aux 5 premières pages d'un
+  document pour borner le temps de traitement (~1–3 s/page). Un PDF détecté
+  comme scanné (texte natif < 40 caractères) déclenche : rendu de chaque
+  page en image via `pdf-parse` (`getScreenshot`), puis reconnaissance de
+  texte par `tesseract.js` sur chaque image — sans aucun appel réseau, tout
+  s'exécute localement.
+- **Décision : anglais non couvert pour l'instant.** `tesseract.js` résout
+  les données d'entraînement (`<langue>.traineddata`) depuis **un seul**
+  dossier local par appel ; les paquets npm `@tesseract.js-data/<langue>`
+  installent chacun dans leur propre dossier. Combiner fr+eng nécessiterait
+  une étape de build copiant les deux fichiers dans un dossier partagé — non
+  fait ici car les factures du Village by CA sont françaises. Documenté
+  comme un choix de périmètre, pas un oubli ; voir `src/lib/budget/ocr.ts`
+  pour l'extension.
+- **Contrainte réseau réelle rencontrée** : par défaut, `tesseract.js`
+  télécharge les fichiers `.traineddata` depuis `cdn.jsdelivr.net` — domaine
+  bloqué par la politique réseau de cet environnement (403 à la connexion).
+  Contournement propre (pas un hack) : les données d'entraînement sont aussi
+  publiées comme **paquets npm** (`@tesseract.js-data/fra`,
+  `@tesseract.js-data/eng`, publiés par le mainteneur du projet) ; installés
+  via `npm install` (registre npm toujours autorisé) et référencés en local
+  via l'option `langPath` de `createWorker`. Fonctionne aussi bien en
+  développement qu'en production, sans dépendre d'un accès à un CDN au
+  runtime.
+- **Bundling Next.js/Turbopack** : `tesseract.js` a le même besoin que
+  `pdf-parse` de résoudre des fichiers (worker, wasm) par chemin relatif à
+  `node_modules` au runtime — ajouté à `serverExternalPackages` aux côtés de
+  `pdf-parse` et `tesseract.js-core` dans `next.config.ts`. Vérifié en
+  conditions réelles (build de production + navigateur, pas seulement en
+  `next dev`) : sans ce réglage, l'échec serait identique à celui rencontré
+  avec `pdf-parse` (module worker introuvable dans le bundle serveur).
+- **Confiance combinée** : la confiance de Tesseract (issue de la
+  reconnaissance d'image) est fusionnée avec celle du parsing par expressions
+  régulières (`blendConfidence`, testé unitairement) — un caractère mal
+  reconnu par l'OCR (ex. « 1 » lu comme « l ») peut donner un texte qui
+  *ressemble* à un montant valide pour le parseur ; la confiance OCR, elle,
+  reflète l'incertitude réelle de la reconnaissance et fait baisser le score
+  global en conséquence.
+- **Limite de qualité assumée** : sur un scan net et bien cadré, la
+  reconnaissance est fiable pour du texte imprimé standard. Sur un scan de
+  mauvaise qualité, incliné, ou avec une police inhabituelle, la précision
+  chute nettement en dessous de ce qu'offrirait un service cloud spécialisé
+  facture (Document AI, Textract, Form Recognizer) — d'où le seuil de
+  confiance à 60 % et le fait qu'aucune facture OCRisée n'est jamais
+  auto-validée sans passage par « À vérifier » en cas de doute.

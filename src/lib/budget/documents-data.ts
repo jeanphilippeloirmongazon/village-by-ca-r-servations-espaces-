@@ -12,11 +12,9 @@ import {
 import { createFallbackInvoice } from "./invoices-fallback-store";
 import { getInvoicesForYear } from "./invoices-data";
 import { extractNativeText } from "./pdf-extraction";
-import { parseInvoiceText } from "./invoice-parser";
+import { recognizeScannedPdf } from "./ocr";
+import { blendConfidence, decideImportStatus, parseInvoiceText } from "./invoice-parser";
 import type { DocumentRecord, ImportResult, InvoiceInput } from "./types";
-
-/** Below this overall parsing confidence, an imported invoice is flagged "à vérifier" instead of "imported". */
-const CONFIDENCE_THRESHOLD = 0.6;
 
 export async function listDocuments(): Promise<DocumentRecord[]> {
   if (!isSupabaseConfigured) return listFallbackDocuments();
@@ -90,33 +88,79 @@ export async function processUploadedPdf(fileName: string, buffer: Buffer, fisca
   }
 
   if (extraction.looksScanned) {
-    await patchDocument(document.id, {
-      status: "to_review",
-      raw_text: extraction.text || null,
-      ocr_used: false,
-      processed_at: new Date().toISOString(),
-      error_message:
-        "Texte natif insuffisant : ce PDF semble scanné (image). L'OCR n'est pas encore disponible (voir module 5) — saisissez cette facture manuellement depuis l'écran Factures.",
-    });
-    return {
-      documentId: document.id,
+    let ocr;
+    try {
+      ocr = await recognizeScannedPdf(buffer);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Échec de l'OCR sur ce document.";
+      await patchDocument(document.id, { status: "error", ocr_used: true, error_message: message, processed_at: new Date().toISOString() });
+      return { documentId: document.id, fileName, status: "error", message, invoiceId: null, confidenceScore: null };
+    }
+
+    if (ocr.text.trim().length < MIN_OCR_TEXT_LENGTH) {
+      await patchDocument(document.id, {
+        status: "to_review",
+        raw_text: ocr.text || null,
+        ocr_used: true,
+        processed_at: new Date().toISOString(),
+        error_message: "OCR exécuté mais aucun texte exploitable n'a été reconnu — saisie manuelle nécessaire.",
+      });
+      return {
+        documentId: document.id,
+        fileName,
+        status: "to_review",
+        message: "PDF scanné : l'OCR n'a extrait aucun texte exploitable, saisie manuelle nécessaire.",
+        invoiceId: null,
+        confidenceScore: ocr.confidence,
+      };
+    }
+
+    const pageNote = ocr.pagesProcessed < ocr.totalPages ? ` (${ocr.pagesProcessed}/${ocr.totalPages} pages analysées)` : "";
+    return finalizeParsedInvoice({
+      document,
       fileName,
-      status: "to_review",
-      message: "PDF probablement scanné : OCR requis (non disponible), saisie manuelle nécessaire.",
-      invoiceId: null,
-      confidenceScore: null,
-    };
+      fiscalYearId,
+      rawText: ocr.text,
+      ocrUsed: true,
+      ocrConfidence: ocr.confidence,
+      noteSuffix: pageNote,
+    });
   }
 
-  const parsed = parseInvoiceText(extraction.text);
+  return finalizeParsedInvoice({
+    document,
+    fileName,
+    fiscalYearId,
+    rawText: extraction.text,
+    ocrUsed: false,
+    ocrConfidence: null,
+    noteSuffix: "",
+  });
+}
+
+/** Below this length, OCR is considered to have found nothing usable on the page(s). */
+const MIN_OCR_TEXT_LENGTH = 15;
+
+async function finalizeParsedInvoice(params: {
+  document: { id: string };
+  fileName: string;
+  fiscalYearId: string;
+  rawText: string;
+  ocrUsed: boolean;
+  /** Tesseract's own recognition confidence (0-1) — an independent signal blended into overall confidence. */
+  ocrConfidence: number | null;
+  noteSuffix: string;
+}): Promise<ImportResult> {
+  const { document, fileName, fiscalYearId, rawText, ocrUsed, ocrConfidence, noteSuffix } = params;
+
+  const parsed = parseInvoiceText(rawText);
   const amountHT = parsed.amountHT.value ?? 0;
   const vatAmount = parsed.vatAmount.value ?? 0;
   const amountTTC = parsed.amountTTC.value ?? amountHT + vatAmount;
   const consistent = amountsAreConsistent(amountHT, vatAmount, amountTTC);
   const missingCoreFields = parsed.amountHT.value === null || parsed.amountTTC.value === null;
-  const confident = parsed.overallConfidence >= CONFIDENCE_THRESHOLD;
-
-  const invoiceStatus = consistent && confident && !missingCoreFields ? "imported" : "to_review";
+  const overallConfidence = blendConfidence(parsed.overallConfidence, ocrConfidence);
+  const invoiceStatus = decideImportStatus({ consistent, missingCoreFields, confidence: overallConfidence });
 
   const invoiceInput: InvoiceInput = {
     fiscal_year_id: fiscalYearId,
@@ -139,12 +183,12 @@ export async function processUploadedPdf(fileName: string, buffer: Buffer, fisca
     allocations: [], // assigned by the Gestionnaire in /budget/factures, or by module 6's classifier
   };
 
-  const invoice = await createDraftInvoice(document.id, invoiceInput, parsed.overallConfidence);
+  const invoice = await createDraftInvoice(document.id, invoiceInput, overallConfidence);
 
   await patchDocument(document.id, {
     status: invoiceStatus,
-    raw_text: extraction.text,
-    ocr_used: false,
+    raw_text: rawText,
+    ocr_used: ocrUsed,
     processed_at: new Date().toISOString(),
     invoice_id: invoice.id,
   });
@@ -155,10 +199,10 @@ export async function processUploadedPdf(fileName: string, buffer: Buffer, fisca
     status: invoiceStatus,
     message:
       invoiceStatus === "imported"
-        ? `Facture importée (confiance ${Math.round(parsed.overallConfidence * 100)}%) — à catégoriser dans Factures.`
-        : `À vérifier : champs incertains ou montants incohérents (confiance ${Math.round(parsed.overallConfidence * 100)}%).`,
+        ? `Facture importée${ocrUsed ? " (OCR)" : ""} (confiance ${Math.round(overallConfidence * 100)}%)${noteSuffix} — à catégoriser dans Factures.`
+        : `À vérifier : champs incertains ou montants incohérents (confiance ${Math.round(overallConfidence * 100)}%)${noteSuffix}.`,
     invoiceId: invoice.id,
-    confidenceScore: parsed.overallConfidence,
+    confidenceScore: overallConfidence,
   };
 }
 

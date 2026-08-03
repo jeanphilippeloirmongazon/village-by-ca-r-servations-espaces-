@@ -142,3 +142,31 @@ export function parseInvoiceText(rawText: string): ParsedInvoiceFields {
     overallConfidence,
   };
 }
+
+/**
+ * Blends the regex parser's confidence with the OCR engine's own recognition
+ * confidence, when the text came from a scanned page. These are independent
+ * signals: a misread character (e.g. "1" as "l") can look perfectly
+ * well-formed to the regex parser while Tesseract itself was unsure of it.
+ */
+export function blendConfidence(parserConfidence: number, ocrConfidence: number | null): number {
+  if (ocrConfidence === null) return parserConfidence;
+  return Math.round(((parserConfidence + ocrConfidence) / 2) * 100) / 100;
+}
+
+/** Below this, an extracted invoice is flagged "à vérifier" instead of "imported" (section 4). */
+export const IMPORT_CONFIDENCE_THRESHOLD = 0.6;
+
+/**
+ * Decides whether an extracted invoice can be marked "imported" outright, or
+ * must be flagged "à vérifier" — never both consistent-looking and silently
+ * trusted at the same time. See docs/budget-tracking, section 4.
+ */
+export function decideImportStatus(params: {
+  consistent: boolean;
+  missingCoreFields: boolean;
+  confidence: number;
+}): "imported" | "to_review" {
+  const confident = params.confidence >= IMPORT_CONFIDENCE_THRESHOLD;
+  return params.consistent && confident && !params.missingCoreFields ? "imported" : "to_review";
+}

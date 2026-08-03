@@ -51,16 +51,17 @@ navigateur (perdues au rechargement de la page).
   - `/budget/synthese` — synthèse mensuelle (réalisé par catégorie et par
     mois, détail HT/TVA/TTC/cumul/écarts par catégorie).
   - `/budget/import` — glisser-déposer de PDF, extraction du texte natif
-    (`pdf-parse`, pas d'OCR), analyse heuristique (fournisseur, n° de
-    facture, date, montants HT/TVA/TTC, taux de TVA) avec score de
-    confiance par champ, contrôle HT+TVA=TTC, détection de doublon par
-    empreinte SHA-256. Un PDF scanné (sans texte natif) est marqué
-    « à vérifier » pour saisie manuelle — l'OCR arrive à une étape
-    ultérieure. Les factures importées n'ont pas encore de catégorie
+    (`pdf-parse`) ou, à défaut, OCR local français (`tesseract.js`, sans
+    service cloud, 5 premières pages) sur les PDF scannés, puis analyse
+    heuristique (fournisseur, n° de facture, date, montants HT/TVA/TTC,
+    taux de TVA) avec score de confiance par champ, contrôle HT+TVA=TTC,
+    détection de doublon par empreinte SHA-256. Un PDF dont l'OCR ne
+    reconnaît aucun texte exploitable est marqué « à vérifier » pour saisie
+    manuelle. Les factures importées n'ont pas encore de catégorie
     (à assigner dans Factures) : la suggestion automatique est une étape
     ultérieure du plan.
-  - OCR, classification automatique et administration (rôles, doublons
-    par similarité) arrivent aux étapes suivantes du plan.
+  - Classification automatique et administration (rôles, doublons par
+    similarité) arrivent aux étapes suivantes du plan.
 
 ## Structure
 
@@ -85,4 +86,5 @@ prévisionnel, cohérence HT+TVA=TTC ; la synthèse mensuelle
 (`src/lib/budget/monthly-synthesis.test.ts`) : agrégation par mois, exclusion
 des factures non validées, cumul et écarts au budget ; et l'extraction PDF
 (`src/lib/budget/invoice-parser.test.ts`) : parsing des montants, dates,
-n° de facture, gestion des séparateurs de milliers, score de confiance.
+n° de facture, gestion des séparateurs de milliers, score de confiance,
+fusion de la confiance OCR, décision d'import (« Importé » vs « À vérifier »).

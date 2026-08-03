@@ -10,7 +10,9 @@ const nextConfig: NextConfig = {
   },
   // pdf-parse resolves its pdf.js worker file relative to node_modules at
   // runtime — bundling it breaks that lookup, so it needs plain `require`.
-  serverExternalPackages: ["pdf-parse"],
+  // tesseract.js (OCR, module 5) has the same kind of Node-native worker/wasm
+  // loading and needs the same treatment.
+  serverExternalPackages: ["pdf-parse", "tesseract.js", "tesseract.js-core"],
 };
 
 export default nextConfig;
