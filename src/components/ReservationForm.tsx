@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import type { Space } from "@/lib/supabase/types";
 import { createReservation } from "@/lib/data";
 
@@ -8,7 +9,11 @@ const inputClass =
   "w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900";
 
 export default function ReservationForm({ spaces }: { spaces: Space[] }) {
-  const [spaceId, setSpaceId] = useState(spaces[0]?.id ?? "");
+  const searchParams = useSearchParams();
+  const preselectedSlug = searchParams.get("space");
+  const preselectedSpace = spaces.find((s) => s.slug === preselectedSlug);
+
+  const [spaceId, setSpaceId] = useState(preselectedSpace?.id ?? spaces[0]?.id ?? "");
   const [title, setTitle] = useState("");
   const [reservedBy, setReservedBy] = useState("");
   const [email, setEmail] = useState("");
