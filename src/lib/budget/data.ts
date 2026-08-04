@@ -4,12 +4,8 @@ import {
   computeDashboardTotals,
   theoreticalConsumptionRate,
 } from "./calculations";
-import {
-  FALLBACK_BUDGETS,
-  FALLBACK_CATEGORIES,
-  FALLBACK_FISCAL_YEAR,
-  FALLBACK_FORECAST_OVERRIDE,
-} from "./fallback-data";
+import { FALLBACK_FISCAL_YEAR, FALLBACK_FORECAST_OVERRIDE } from "./fallback-data";
+import { listFallbackBudgets, listFallbackCategories } from "./categories-fallback-store";
 import { realizedByCategory, monthlyRealizedFromInvoices, topExpensesFromInvoices } from "./invoice-aggregates";
 import { getInvoicesForYear } from "./invoices-data";
 import type { Budget, BudgetCategory, CategorySynthesis, DashboardTotals, Invoice, MonthlyRealized, TopExpense } from "./types";
@@ -56,8 +52,8 @@ export async function getFiscalYearContext(year: number): Promise<FiscalYearCont
       startsOn: FALLBACK_FISCAL_YEAR.starts_on,
       endsOn: FALLBACK_FISCAL_YEAR.ends_on,
     },
-    categories: FALLBACK_CATEGORIES,
-    budgets: FALLBACK_BUDGETS,
+    categories: listFallbackCategories().filter((c) => c.is_active),
+    budgets: listFallbackBudgets(FALLBACK_FISCAL_YEAR.id),
   };
 }
 

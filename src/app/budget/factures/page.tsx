@@ -4,6 +4,7 @@ import { listInvoices } from "@/lib/budget/invoices-data";
 import { DOCUMENT_TYPES, INVOICE_STATUSES } from "@/lib/budget/types";
 import { formatEUR } from "@/lib/budget/format";
 import InvoiceStatusBadge from "@/components/budget/InvoiceStatusBadge";
+import { getCurrentRole, hasRole } from "@/lib/budget/auth";
 import { bulkUpdateStatusAction } from "./actions";
 
 export const metadata = { title: "Factures — Suivi budgétaire" };
@@ -30,6 +31,8 @@ export default async function FacturesPage({ searchParams }: { searchParams: Pro
     documentType: params.documentType || undefined,
     search: params.q || undefined,
   });
+  const role = await getCurrentRole();
+  const canWrite = hasRole(role, "manager");
 
   const categoryName = (id: string) => categories.find((c) => c.id === id)?.name ?? "—";
 
@@ -37,12 +40,14 @@ export default async function FacturesPage({ searchParams }: { searchParams: Pro
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Factures</h1>
-        <Link
-          href="/budget/factures/nouvelle"
-          className="rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white dark:bg-white dark:text-zinc-900"
-        >
-          + Nouvelle facture
-        </Link>
+        {canWrite && (
+          <Link
+            href="/budget/factures/nouvelle"
+            className="rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white dark:bg-white dark:text-zinc-900"
+          >
+            + Nouvelle facture
+          </Link>
+        )}
       </div>
 
       <form className="flex flex-wrap items-end gap-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
@@ -97,27 +102,12 @@ export default async function FacturesPage({ searchParams }: { searchParams: Pro
         </button>
       </form>
 
-      <form action={bulkUpdateStatusAction} className="flex flex-col gap-3">
-        <div className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-900">
-          <span className="text-sm text-zinc-600 dark:text-zinc-400">Sélection multiple :</span>
-          <select name="bulk_status" className="rounded-md border border-zinc-300 px-2 py-1 text-sm dark:border-zinc-700 dark:bg-zinc-950">
-            {INVOICE_STATUSES.map((s) => (
-              <option key={s.value} value={s.value}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-          <button type="submit" className="rounded-md border border-zinc-300 px-3 py-1 text-sm font-medium dark:border-zinc-700">
-            Appliquer aux lignes cochées
-          </button>
-          <span className="ml-auto text-sm text-zinc-500 dark:text-zinc-400">{invoices.length} facture(s)</span>
-        </div>
-
+      <FacturesTableWrapper canWrite={canWrite} count={invoices.length}>
         <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
           <table className="w-full min-w-[1000px] border-collapse text-sm">
             <thead>
               <tr className="border-b border-zinc-200 bg-zinc-50 text-left text-xs font-medium text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
-                <th className="px-3 py-3"></th>
+                {canWrite && <th className="px-3 py-3"></th>}
                 <th className="px-3 py-3">Date</th>
                 <th className="px-3 py-3">Fournisseur</th>
                 <th className="px-3 py-3">N° facture</th>
@@ -134,9 +124,11 @@ export default async function FacturesPage({ searchParams }: { searchParams: Pro
                 const consistent = Math.abs(invoice.amount_ht + invoice.vat_amount - invoice.amount_ttc) <= 0.01;
                 return (
                   <tr key={invoice.id} className="border-b border-zinc-100 last:border-0 dark:border-zinc-800/60">
-                    <td className="px-3 py-3">
-                      <input type="checkbox" name="ids" value={invoice.id} aria-label={`Sélectionner ${invoice.supplier_name}`} />
-                    </td>
+                    {canWrite && (
+                      <td className="px-3 py-3">
+                        <input type="checkbox" name="ids" value={invoice.id} aria-label={`Sélectionner ${invoice.supplier_name}`} />
+                      </td>
+                    )}
                     <td className="px-3 py-3 whitespace-nowrap">{invoice.invoice_date ?? invoice.accounting_month}</td>
                     <td className="px-3 py-3">
                       <Link href={`/budget/factures/${invoice.id}`} className="font-medium hover:underline">
@@ -174,7 +166,7 @@ export default async function FacturesPage({ searchParams }: { searchParams: Pro
               })}
               {invoices.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="px-3 py-8 text-center text-zinc-500 dark:text-zinc-400">
+                  <td colSpan={canWrite ? 10 : 9} className="px-3 py-8 text-center text-zinc-500 dark:text-zinc-400">
                     Aucune facture ne correspond aux filtres.
                   </td>
                 </tr>
@@ -182,8 +174,42 @@ export default async function FacturesPage({ searchParams }: { searchParams: Pro
             </tbody>
           </table>
         </div>
-      </form>
+      </FacturesTableWrapper>
     </div>
+  );
+}
+
+function FacturesTableWrapper({
+  canWrite,
+  count,
+  children,
+}: {
+  canWrite: boolean;
+  count: number;
+  children: React.ReactNode;
+}) {
+  if (!canWrite) {
+    return <div className="flex flex-col gap-3">{children}</div>;
+  }
+
+  return (
+    <form action={bulkUpdateStatusAction} className="flex flex-col gap-3">
+      <div className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-900">
+        <span className="text-sm text-zinc-600 dark:text-zinc-400">Sélection multiple :</span>
+        <select name="bulk_status" className="rounded-md border border-zinc-300 px-2 py-1 text-sm dark:border-zinc-700 dark:bg-zinc-950">
+          {INVOICE_STATUSES.map((s) => (
+            <option key={s.value} value={s.value}>
+              {s.label}
+            </option>
+          ))}
+        </select>
+        <button type="submit" className="rounded-md border border-zinc-300 px-3 py-1 text-sm font-medium dark:border-zinc-700">
+          Appliquer aux lignes cochées
+        </button>
+        <span className="ml-auto text-sm text-zinc-500 dark:text-zinc-400">{count} facture(s)</span>
+      </div>
+      {children}
+    </form>
   );
 }
 

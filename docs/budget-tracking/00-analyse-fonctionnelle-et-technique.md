@@ -187,6 +187,7 @@ en `float`, pour éviter les erreurs d'arrondi cumulées sur l'exercice.
 | Administration — utilisateurs & rôles | `/budget/admin/utilisateurs` | Admin |
 | Journal d'audit | `/budget/admin/journal` | Admin |
 | Export | `/budget/export` | tous |
+| Connexion | `/login` | public (redirection depuis `/budget/*` si non connecté) |
 
 ---
 
@@ -265,9 +266,9 @@ intégré au réalisé tant que non tranché.
 | 5 | OCR (tesseract.js) pour PDF scannés | import PDF complet | ✅ livré (français uniquement, voir §12) |
 | 6 | Classification automatique + règles + ventilation multi-catégorie | affectation assistée | 🟡 ventilation multi-catégorie livrée à l'étape 3 ; suggestion automatique + règles restantes |
 | 7 | Détection de doublons + documents exclus | fiabilisation | ✅ livré (seuil recalibré après test réel, voir §14) |
-| 8 | Import Excel historique + exports Excel/CSV/PDF | bascule depuis l'existant | à venir |
-| 9 | Administration (utilisateurs/rôles), journal d'audit | sécurité/gouvernance | à venir |
-| 10 | Tests (règles de calcul, doublons, RLS), jeu de démo complet | recette | 🟡 tests de calcul (budget + synthèse mensuelle) livrés ; doublons/RLS restants |
+| 8 | Import Excel (budgets) + exports Excel/CSV | bascule depuis l'existant | 🟡 export Excel/CSV (factures, budget, synthèse, exclus) et import Excel des budgets livrés ; import Excel de l'historique des factures non fait, voir §15 |
+| 9 | Administration (utilisateurs/rôles), authentification, journal d'audit | sécurité/gouvernance | ✅ livré (voir §15 pour le détail et les limites de test) |
+| 10 | Tests (règles de calcul, doublons, RLS), jeu de démo complet | recette | 🟡 tests de calcul, export et import Excel, et rôles livrés ; RLS Postgres réelle non testable dans cet environnement (voir §15) |
 
 ---
 
@@ -435,3 +436,92 @@ intégré au réalisé tant que non tranché.
   instance de module ; `globalThis` garantit un singleton unique quel que
   soit le découpage, à la manière du pattern classique pour un client
   Prisma en développement Next.js.
+
+## 15. Retour d'expérience — module 8/9 (export/import Excel, authentification, administration)
+
+- **Export Excel/CSV.** `src/lib/budget/export-rows.ts` construit des tables
+  génériques (`{headers, rows}`) indépendantes du format de sortie, testées
+  unitairement (formatage des nombres, échappement CSV RFC 4180, BOM UTF-8
+  pour qu'Excel affiche correctement les caractères accentués). Le rendu
+  proprement dit (`exceljs` pour `.xlsx`, sérialisation CSV) est isolé dans
+  `excel-workbook.ts` — même séparation « logique pure / I/O » que pour le
+  parsing PDF (module 4) et la détection de doublons (module 7). Un seul
+  Route Handler (`/api/budget/export/[type]`) sert les 4 types de données
+  (factures, budget, synthèse mensuelle, documents exclus) × 2 formats.
+- **Import Excel : périmètre volontairement limité aux budgets.** Le cahier
+  des charges mentionne une bascule depuis `suivi_budgetaire_2026_v1_actualise.xlsx`,
+  mais ce fichier réel n'a jamais été fourni pendant le développement — sa
+  structure exacte (colonnes, feuilles, historique des factures) est donc
+  inconnue. Importer un historique de factures à l'aveugle aurait signifié
+  deviner un format, ce qui contredit la règle d'or du §1.3 (jamais inventer
+  une donnée absente). L'import Excel livré ne couvre donc que les **montants
+  budgétaires par catégorie** (`/budget/admin/categories`), un besoin
+  clairement défini et sans ambiguïté de structure : une colonne « Catégorie »
+  (nom ou code, reconnue par correspondance normalisée — accents et casse
+  ignorés) et une colonne « Budget annuel HT » (+ « Budget mensuel HT »
+  optionnelle). Une ligne dont la catégorie n'est pas reconnue est listée
+  explicitement comme « non reconnue » dans le retour de l'action — jamais
+  créée automatiquement, jamais devinée. L'import de l'historique des
+  factures reste à faire une fois le fichier source réel disponible.
+- **Authentification — `middleware.ts` renommé `proxy.ts`.** Conformément à
+  l'avertissement en tête du dépôt (cette version de Next.js diffère de la
+  version d'entraînement), la documentation locale
+  (`node_modules/next/dist/docs/01-app/03-api-reference/03-file-conventions/proxy.md`)
+  a été consultée avant d'écrire le fichier : Next.js 16 a renommé la
+  convention `middleware.ts`/`export function middleware` en
+  `proxy.ts`/`export function proxy`. Écrire un `middleware.ts` classique
+  aurait échoué silencieusement (fichier ignoré, aucune erreur). `src/proxy.ts`
+  rafraîchit la session Supabase sur chaque requête et redirige vers
+  `/login?next=<path>` tout accès non authentifié à `/budget/*`.
+- **Deux clients Supabase distincts.** L'app de réservation existante utilise
+  déjà un client Supabase simple (`src/lib/supabase/client.ts`,
+  `@supabase/supabase-js`) qu'il ne fallait pas toucher. Le suivi budgétaire
+  a besoin de la gestion de session par cookies (`@supabase/ssr`) : deux
+  nouveaux fichiers dédiés, `src/lib/supabase/server.ts`
+  (`createServerClient`, cookies via `next/headers`, utilisable dans les
+  Server Components/Actions) et `src/lib/supabase/browser.ts`
+  (`createBrowserClient`, utilisé uniquement par `LoginForm` et
+  `SignOutButton`). Un troisième, `src/lib/supabase/admin.ts`, utilise la clé
+  de service (`SUPABASE_SERVICE_ROLE_KEY`, jamais exposée au client — fichier
+  marqué `server-only`) pour les opérations que la session utilisateur ne
+  peut pas faire elle-même, comme créer un compte (`auth.admin.createUser`).
+- **Rôles appliqués côté serveur, pas seulement dans l'UI.** Chaque Server
+  Action mutante (factures, import PDF, doublons, exclusions, administration)
+  commence par `await requireRole(minimum)` (`src/lib/budget/auth.ts`), qui
+  lève une erreur si le rôle est insuffisant — une requête forgée
+  contournant l'interface échoue donc aussi. L'UI masque en complément les
+  actions d'écriture pour le rôle Lecteur (bouton « Nouvelle facture »,
+  sélection multiple, formulaires d'édition remplacés par une vue en lecture
+  seule, boutons « Exclure »/« Réintégrer »/« Supprimer »), pour éviter
+  d'afficher des commandes qui échoueraient silencieusement au clic.
+- **Erreur de build Turbopack : `next/headers` importé côté client.**
+  `BudgetNav` (`"use client"`) importait initialement `hasRole` et le type
+  `Role` depuis `src/lib/budget/auth.ts`, qui importe
+  `src/lib/supabase/server.ts` (donc `next/headers`) — Turbopack a détecté
+  cette chaîne d'imports côté navigateur et a fait échouer le build
+  (`next/headers` n'est valide que côté serveur). `npx tsc`/`vitest`/`eslint`
+  ne l'ont pas détecté, seul `next build` l'a révélé, confirmant qu'un build
+  de production complet reste nécessaire avant de considérer un module fini.
+  Corrigé en extrayant `Role`/`hasRole` (aucune dépendance serveur) dans
+  `src/lib/budget/roles.ts`, importé à la fois par `auth.ts` (qui les
+  ré-exporte pour ne rien casser côté Server Components/Actions) et par
+  `BudgetNav.tsx` directement.
+- **Non testable dans cet environnement : le flux Supabase Auth réel.**
+  Comme pour l'OCR (limite réseau, §13), cet environnement ne dispose
+  d'aucun projet Supabase réel connecté. Le mode démo
+  (`isSupabaseConfigured === false`) reste donc le seul chemin vérifiable en
+  navigateur ici : il retourne un utilisateur virtuel avec le rôle
+  Administrateur (`getCurrentUser` dans `auth.ts`), ce qui permet de tester
+  toutes les pages et actions sans connexion. Vérifié dans ce mode : les 13
+  routes `/budget/*` répondent 200 sans erreur console, la création de
+  catégorie et la mise à jour de budget persistent et se reflètent
+  immédiatement (grâce à `revalidatePath`), l'import Excel de budgets
+  reconnaît/rejette les bonnes lignes, et le journal d'audit enregistre bien
+  chaque action. Ce que ce mode ne peut pas vérifier : la vraie page de
+  connexion (`/login` → `supabaseBrowser.auth.signInWithPassword`), la
+  redirection par `proxy.ts` d'un utilisateur non authentifié, la création
+  réelle d'un compte via `auth.admin.createUser`, et l'effet des policies RLS
+  Postgres sur les rôles Gestionnaire/Lecteur — tout ce chemin est écrit
+  selon les mêmes principes que le reste de l'app (jamais de confiance
+  aveugle côté client) mais nécessite un projet Supabase réel pour une
+  vérification de bout en bout avant mise en production.

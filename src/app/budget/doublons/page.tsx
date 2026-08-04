@@ -4,12 +4,15 @@ import { DUPLICATE_SIGNAL_LABELS } from "@/lib/budget/types";
 import type { DuplicateCandidateInvoiceSummary } from "@/lib/budget/types";
 import { formatEUR } from "@/lib/budget/format";
 import ConfirmSubmitButton from "@/components/budget/ConfirmSubmitButton";
+import { getCurrentRole, hasRole } from "@/lib/budget/auth";
 import { confirmDuplicateAction, rejectDuplicateAction } from "./actions";
 
 export const metadata = { title: "Doublons — Suivi budgétaire" };
 
 export default async function DoublonsPage() {
   const candidates = await listPendingDuplicateCandidates();
+  const role = await getCurrentRole();
+  const canWrite = hasRole(role, "manager");
 
   return (
     <div className="flex flex-col gap-6">
@@ -45,22 +48,26 @@ export default async function DoublonsPage() {
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <InvoiceCard
                   invoice={candidate.invoice_a}
+                  canWrite={canWrite}
                   action={confirmDuplicateAction.bind(null, candidate.id, candidate.invoice_a.id, candidate.invoice_b.id)}
                 />
                 <InvoiceCard
                   invoice={candidate.invoice_b}
+                  canWrite={canWrite}
                   action={confirmDuplicateAction.bind(null, candidate.id, candidate.invoice_b.id, candidate.invoice_a.id)}
                 />
               </div>
 
-              <form action={rejectDuplicateAction.bind(null, candidate.id)} className="mt-3">
-                <button
-                  type="submit"
-                  className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm font-medium dark:border-zinc-700"
-                >
-                  Ce n&apos;est pas un doublon
-                </button>
-              </form>
+              {canWrite && (
+                <form action={rejectDuplicateAction.bind(null, candidate.id)} className="mt-3">
+                  <button
+                    type="submit"
+                    className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm font-medium dark:border-zinc-700"
+                  >
+                    Ce n&apos;est pas un doublon
+                  </button>
+                </form>
+              )}
             </li>
           ))}
         </ul>
@@ -72,9 +79,11 @@ export default async function DoublonsPage() {
 function InvoiceCard({
   invoice,
   action,
+  canWrite,
 }: {
   invoice: DuplicateCandidateInvoiceSummary;
   action: (formData: FormData) => void | Promise<void>;
+  canWrite: boolean;
 }) {
   return (
     <div className="rounded-md border border-zinc-100 p-3 dark:border-zinc-800">
@@ -91,14 +100,16 @@ function InvoiceCard({
         <dt>Fichier</dt>
         <dd className="truncate">{invoice.document_file_name ?? "—"}</dd>
       </dl>
-      <form action={action} className="mt-3">
-        <ConfirmSubmitButton
-          confirmMessage="Exclure cette facture comme doublon ? Elle sera retirée du réalisé et pourra être réintégrée depuis Documents exclus."
-          className="rounded-md border border-red-300 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-950"
-        >
-          Exclure celle-ci comme doublon
-        </ConfirmSubmitButton>
-      </form>
+      {canWrite && (
+        <form action={action} className="mt-3">
+          <ConfirmSubmitButton
+            confirmMessage="Exclure cette facture comme doublon ? Elle sera retirée du réalisé et pourra être réintégrée depuis Documents exclus."
+            className="rounded-md border border-red-300 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-950"
+          >
+            Exclure celle-ci comme doublon
+          </ConfirmSubmitButton>
+        </form>
+      )}
     </div>
   );
 }

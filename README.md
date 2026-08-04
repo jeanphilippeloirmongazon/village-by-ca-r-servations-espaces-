@@ -33,6 +33,14 @@ navigateur (perdues au rechargement de la page).
 4. Relancer `npm run dev` : le calendrier et le formulaire lisent et
    écrivent alors directement dans Supabase.
 
+Pour activer l'authentification et l'administration du suivi budgétaire
+(`/budget/*`), renseigner en plus `SUPABASE_SERVICE_ROLE_KEY` dans
+`.env.local` (clé secrète du projet, Project Settings → API — jamais
+exposée côté client). Sans configuration Supabase, `/budget/*` reste en
+libre accès en mode démo (utilisateur virtuel Administrateur) ; dès que
+Supabase est configuré, une connexion (`/login`) est exigée et les rôles
+(Administrateur/Gestionnaire/Lecteur, table `profiles.role`) s'appliquent.
+
 ## Fonctionnalités
 
 - **Calendrier** (`/`) : planning hebdomadaire par espace, boutons de filtre
@@ -70,6 +78,17 @@ navigateur (perdues au rechargement de la page).
   - `/budget/exclus` — documents écartés du réalisé (doublons confirmés,
     documents non comptables, attestations, cartes d'adhérent…), avec
     motif, décideur, date, commentaire et réintégration réversible.
+  - `/budget/export` — export Excel (`.xlsx`) et CSV des factures, du
+    budget par catégorie, de la synthèse mensuelle et des documents exclus,
+    par exercice.
+  - `/budget/admin` (Administrateur uniquement) — catégories & budgets
+    (création, modification, import Excel des montants budgétaires par
+    catégorie), utilisateurs (création de comptes, attribution des rôles),
+    journal d'audit (toutes les actions d'administration, qui/quoi/quand).
+  - Authentification par email/mot de passe (Supabase Auth) avec 3 rôles —
+    Administrateur, Gestionnaire, Lecteur — appliqués côté serveur sur
+    chaque action d'écriture, pas seulement masqués dans l'interface ; un
+    Lecteur consulte tous les écrans en lecture seule.
   - Classification automatique arrive à une étape ultérieure du plan.
 
 ## Structure
@@ -97,6 +116,11 @@ des factures non validées, cumul et écarts au budget ; l'extraction PDF
 (`src/lib/budget/invoice-parser.test.ts`) : parsing des montants, dates,
 n° de facture, gestion des séparateurs de milliers, score de confiance,
 fusion de la confiance OCR, décision d'import (« Importé » vs « À vérifier ») ;
-et la détection de doublons (`src/lib/budget/duplicate-detection.test.ts`) :
+la détection de doublons (`src/lib/budget/duplicate-detection.test.ts`) :
 similarité de noms de fichiers et de texte, proximité de dates, score
-combiné et seuil de détection.
+combiné et seuil de détection ; l'export (`src/lib/budget/export-rows.test.ts`) :
+construction des tables factures/budget/synthèse/exclus et échappement CSV ;
+l'import Excel des budgets (`src/lib/budget/budget-import.test.ts`) :
+correspondance des catégories par nom/code normalisé, lignes non reconnues ;
+et les rôles (`src/lib/budget/auth.test.ts`) : hiérarchie des rôles,
+rejet d'une action sous le rôle minimum requis.

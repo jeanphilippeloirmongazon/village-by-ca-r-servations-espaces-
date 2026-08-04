@@ -3,9 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { getFiscalYearContext } from "@/lib/budget/data";
 import { processUploadedPdf } from "@/lib/budget/documents-data";
+import { requireRole } from "@/lib/budget/auth";
 import type { ImportResult } from "@/lib/budget/types";
 
 export async function importPdfAction(formData: FormData): Promise<ImportResult> {
+  await requireRole("manager");
+
   const file = formData.get("file");
   if (!(file instanceof File)) {
     throw new Error("Aucun fichier reçu.");

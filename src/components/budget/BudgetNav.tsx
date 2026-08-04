@@ -2,22 +2,28 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { hasRole, type Role } from "@/lib/budget/roles";
 
 const LINKS = [
   { href: "/budget", label: "Dashboard" },
-  { href: "/budget/import", label: "Import PDF" },
+  { href: "/budget/import", label: "Import PDF", minimumRole: "manager" as Role },
   { href: "/budget/factures", label: "Factures" },
   { href: "/budget/doublons", label: "Doublons" },
   { href: "/budget/exclus", label: "Exclus" },
   { href: "/budget/synthese", label: "Synthèse mensuelle" },
+  { href: "/budget/export", label: "Export" },
 ];
 
-export default function BudgetNav() {
+const ADMIN_LINK = { href: "/budget/admin", label: "Administration" };
+
+export default function BudgetNav({ role }: { role: Role }) {
   const pathname = usePathname();
+  const links = LINKS.filter((link) => !link.minimumRole || hasRole(role, link.minimumRole));
+  if (role === "admin") links.push(ADMIN_LINK);
 
   return (
-    <nav className="mb-6 flex gap-1 border-b border-zinc-200 dark:border-zinc-800">
-      {LINKS.map((link) => {
+    <nav className="flex flex-1 flex-wrap gap-1">
+      {links.map((link) => {
         const isActive = link.href === "/budget" ? pathname === link.href : pathname.startsWith(link.href);
         return (
           <Link

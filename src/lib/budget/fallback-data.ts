@@ -14,7 +14,10 @@ export const FALLBACK_FISCAL_YEAR = {
   ends_on: "2026-12-31",
 };
 
-export const FALLBACK_CATEGORIES: BudgetCategory[] = [
+// Seed for the mutable admin store (src/lib/budget/categories-fallback-store.ts).
+// Kept here, exported, purely as the initial state — admin edits happen
+// through that store, not by mutating these arrays.
+export const SEED_CATEGORIES: BudgetCategory[] = [
   { id: "cat-loyer", organization_id: ORG_ID, code: "loyer", name: "Loyer", sort_order: 1, is_active: true, created_at: "2026-01-01T00:00:00Z" },
   { id: "cat-charges", organization_id: ORG_ID, code: "charges_locatives", name: "Charges locatives", sort_order: 2, is_active: true, created_at: "2026-01-01T00:00:00Z" },
   { id: "cat-maintenance", organization_id: ORG_ID, code: "maintenance", name: "Maintenance, entretien et réparation", sort_order: 3, is_active: true, created_at: "2026-01-01T00:00:00Z" },
@@ -25,7 +28,7 @@ export const FALLBACK_CATEGORIES: BudgetCategory[] = [
   { id: "cat-impots", organization_id: ORG_ID, code: "impots_taxes", name: "Impôts et taxes", sort_order: 8, is_active: true, created_at: "2026-01-01T00:00:00Z" },
 ];
 
-export const FALLBACK_BUDGETS: Budget[] = [
+export const SEED_BUDGETS: Budget[] = [
   { id: "budget-loyer", category_id: "cat-loyer", fiscal_year_id: FALLBACK_FISCAL_YEAR.id, annual_amount_ht: 50000, monthly_amount_ht: 4166.67 },
   { id: "budget-charges", category_id: "cat-charges", fiscal_year_id: FALLBACK_FISCAL_YEAR.id, annual_amount_ht: 23000, monthly_amount_ht: 1916.67 },
   { id: "budget-maintenance", category_id: "cat-maintenance", fiscal_year_id: FALLBACK_FISCAL_YEAR.id, annual_amount_ht: 5000, monthly_amount_ht: 416.67 },

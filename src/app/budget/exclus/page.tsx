@@ -2,12 +2,15 @@ import Link from "next/link";
 import { listExcludedDocuments } from "@/lib/budget/exclusions-data";
 import { EXCLUSION_REASON_LABELS } from "@/lib/budget/types";
 import ConfirmSubmitButton from "@/components/budget/ConfirmSubmitButton";
+import { getCurrentRole, hasRole } from "@/lib/budget/auth";
 import { reintegrateExclusionAction } from "./actions";
 
 export const metadata = { title: "Documents exclus — Suivi budgétaire" };
 
 export default async function ExclusPage() {
   const exclusions = await listExcludedDocuments();
+  const role = await getCurrentRole();
+  const canWrite = hasRole(role, "manager");
 
   return (
     <div className="flex flex-col gap-6">
@@ -54,7 +57,7 @@ export default async function ExclusPage() {
                       <span className="text-xs text-zinc-400">
                         Réintégré le {new Date(exclusion.reintegrated_at).toLocaleDateString("fr-FR")}
                       </span>
-                    ) : (
+                    ) : canWrite ? (
                       <form action={reintegrateExclusionAction.bind(null, exclusion.id, exclusion.invoice_id)}>
                         <ConfirmSubmitButton
                           confirmMessage="Réintégrer ce document ? Il repassera au statut « À vérifier »."
@@ -63,7 +66,7 @@ export default async function ExclusPage() {
                           Réintégrer
                         </ConfirmSubmitButton>
                       </form>
-                    )}
+                    ) : null}
                   </td>
                 </tr>
               ))}

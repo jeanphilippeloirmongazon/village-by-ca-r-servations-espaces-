@@ -131,6 +131,26 @@ export type DuplicateCandidateRow = {
   created_at: string;
 };
 
+export type ProfileRow = {
+  id: string;
+  organization_id: string;
+  full_name: string;
+  role: "admin" | "manager" | "reader";
+  created_at: string;
+};
+
+export type AuditLogRow = {
+  id: string;
+  organization_id: string;
+  table_name: string;
+  record_id: string;
+  action: string;
+  old_value: unknown;
+  new_value: unknown;
+  actor_id: string | null;
+  created_at: string;
+};
+
 export type Database = {
   public: {
     Tables: {
@@ -222,6 +242,26 @@ export type Database = {
           Pick<DuplicateCandidateRow, "invoice_a_id" | "invoice_b_id" | "similarity_score">;
         Update: Partial<DuplicateCandidateRow>;
         Relationships: [];
+      };
+      profiles: {
+        Row: ProfileRow;
+        Insert: Partial<ProfileRow> & Pick<ProfileRow, "id" | "organization_id" | "full_name">;
+        Update: Partial<ProfileRow>;
+        Relationships: [];
+      };
+      audit_logs: {
+        Row: AuditLogRow;
+        Insert: Partial<AuditLogRow> & Pick<AuditLogRow, "organization_id" | "table_name" | "record_id" | "action">;
+        Update: Partial<AuditLogRow>;
+        Relationships: [
+          {
+            foreignKeyName: "audit_logs_actor_id_fkey";
+            columns: ["actor_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
       };
     };
     Views: Record<string, never>;

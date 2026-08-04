@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { amountsAreConsistent } from "@/lib/budget/calculations";
 import { createInvoice, deleteInvoice, updateInvoice, bulkUpdateStatus } from "@/lib/budget/invoices-data";
 import { excludeInvoice } from "@/lib/budget/exclusions-data";
+import { requireRole } from "@/lib/budget/auth";
 import type { ExclusionReason, InvoiceAllocationInput, InvoiceInput, InvoiceStatus } from "@/lib/budget/types";
 
 function parseInvoiceInput(formData: FormData, fiscalYearId: string): InvoiceInput {
@@ -42,6 +43,7 @@ function parseInvoiceInput(formData: FormData, fiscalYearId: string): InvoiceInp
 }
 
 export async function createInvoiceAction(fiscalYearId: string, formData: FormData) {
+  await requireRole("manager");
   const input = parseInvoiceInput(formData, fiscalYearId);
   const invoice = await createInvoice(input);
   revalidatePath("/budget/factures");
@@ -50,6 +52,7 @@ export async function createInvoiceAction(fiscalYearId: string, formData: FormDa
 }
 
 export async function updateInvoiceAction(id: string, fiscalYearId: string, formData: FormData) {
+  await requireRole("manager");
   const input = parseInvoiceInput(formData, fiscalYearId);
   await updateInvoice(id, input);
   revalidatePath("/budget/factures");
@@ -59,6 +62,7 @@ export async function updateInvoiceAction(id: string, fiscalYearId: string, form
 }
 
 export async function deleteInvoiceAction(id: string) {
+  await requireRole("manager");
   await deleteInvoice(id);
   revalidatePath("/budget/factures");
   revalidatePath("/budget");
@@ -66,6 +70,7 @@ export async function deleteInvoiceAction(id: string) {
 }
 
 export async function bulkUpdateStatusAction(formData: FormData) {
+  await requireRole("manager");
   const ids = formData.getAll("ids").map(String);
   const status = String(formData.get("bulk_status")) as InvoiceStatus;
   if (ids.length > 0 && status) {
@@ -76,6 +81,7 @@ export async function bulkUpdateStatusAction(formData: FormData) {
 }
 
 export async function excludeInvoiceAction(invoiceId: string, formData: FormData) {
+  await requireRole("manager");
   const reason = String(formData.get("reason")) as ExclusionReason;
   const comment = (formData.get("comment") as string) || null;
   await excludeInvoice({ invoiceId, reason, linkedInvoiceId: null, comment });
