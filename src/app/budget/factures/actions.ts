@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { amountsAreConsistent } from "@/lib/budget/calculations";
 import { createInvoice, deleteInvoice, updateInvoice, bulkUpdateStatus } from "@/lib/budget/invoices-data";
-import type { InvoiceAllocationInput, InvoiceInput, InvoiceStatus } from "@/lib/budget/types";
+import { excludeInvoice } from "@/lib/budget/exclusions-data";
+import type { ExclusionReason, InvoiceAllocationInput, InvoiceInput, InvoiceStatus } from "@/lib/budget/types";
 
 function parseInvoiceInput(formData: FormData, fiscalYearId: string): InvoiceInput {
   const amountHT = Number(formData.get("amount_ht"));
@@ -72,4 +73,15 @@ export async function bulkUpdateStatusAction(formData: FormData) {
   }
   revalidatePath("/budget/factures");
   revalidatePath("/budget");
+}
+
+export async function excludeInvoiceAction(invoiceId: string, formData: FormData) {
+  const reason = String(formData.get("reason")) as ExclusionReason;
+  const comment = (formData.get("comment") as string) || null;
+  await excludeInvoice({ invoiceId, reason, linkedInvoiceId: null, comment });
+  revalidatePath("/budget/factures");
+  revalidatePath(`/budget/factures/${invoiceId}`);
+  revalidatePath("/budget/exclus");
+  revalidatePath("/budget");
+  redirect(`/budget/factures/${invoiceId}`);
 }

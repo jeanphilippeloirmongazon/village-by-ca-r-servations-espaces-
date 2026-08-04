@@ -107,6 +107,30 @@ export type DocumentRow = {
   duplicate_of_document_id: string | null;
 };
 
+export type ExcludedDocumentRow = {
+  id: string;
+  invoice_id: string;
+  reason: string;
+  linked_invoice_id: string | null;
+  decided_by: string | null;
+  decided_at: string;
+  comment: string | null;
+  reintegrated_at: string | null;
+  reintegrated_by: string | null;
+};
+
+export type DuplicateCandidateRow = {
+  id: string;
+  invoice_a_id: string;
+  invoice_b_id: string;
+  similarity_score: number;
+  matched_signals: string[];
+  status: string;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+};
+
 export type Database = {
   public: {
     Tables: {
@@ -184,6 +208,19 @@ export type Database = {
         Insert: Partial<DocumentRow> &
           Pick<DocumentRow, "organization_id" | "file_name" | "storage_path" | "file_hash">;
         Update: Partial<DocumentRow>;
+        Relationships: [];
+      };
+      excluded_documents: {
+        Row: ExcludedDocumentRow;
+        Insert: Partial<ExcludedDocumentRow> & Pick<ExcludedDocumentRow, "invoice_id" | "reason">;
+        Update: Partial<ExcludedDocumentRow>;
+        Relationships: [];
+      };
+      duplicate_candidates: {
+        Row: DuplicateCandidateRow;
+        Insert: Partial<DuplicateCandidateRow> &
+          Pick<DuplicateCandidateRow, "invoice_a_id" | "invoice_b_id" | "similarity_score">;
+        Update: Partial<DuplicateCandidateRow>;
         Relationships: [];
       };
     };

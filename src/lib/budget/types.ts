@@ -240,3 +240,98 @@ export type ImportResult = {
   invoiceId: string | null;
   confidenceScore: number | null;
 };
+
+// ---------------------------------------------------------------------------
+// Duplicate detection & excluded documents (module 7).
+// ---------------------------------------------------------------------------
+
+// Recalibrated from an initial 0.85 after real-world testing: the invoice
+// number signal alone is worth 0.25 and requires clean regex extraction,
+// which routinely fails on ordinary invoices (e.g. "Facture N: 123" instead
+// of "Facture N° 123") — with 0.85, two textually near-identical invoices
+// missing only a parsed invoice number were never flagged. 0.65 still keeps
+// any single signal, or two weak ones, well short of the bar. See
+// docs/budget-tracking §14.
+/** Combined weighted similarity score at/above which two invoices are flagged as probable duplicates. */
+export const DUPLICATE_SCORE_THRESHOLD = 0.65;
+
+// Supplier and invoice number are scored as two independent signals rather
+// than one combined "both or nothing" signal — heuristic extraction (regex
+// parsing, OCR) fails to find an invoice number far more often than it fails
+// to find a supplier name, so requiring both would silently miss genuine
+// duplicates whenever only the number is missing. See docs/budget-tracking §14.
+export type DuplicateSignal = "supplier_match" | "invoice_number_match" | "amount_ttc" | "date_proximity" | "file_name" | "text_similarity";
+
+export const DUPLICATE_SIGNAL_LABELS: Record<DuplicateSignal, string> = {
+  supplier_match: "Fournisseur identique",
+  invoice_number_match: "N° de facture identique",
+  amount_ttc: "Montant TTC identique",
+  date_proximity: "Date à ±3 jours",
+  file_name: "Nom de fichier similaire",
+  text_similarity: "Texte source similaire",
+};
+
+export type DuplicateCandidateStatus = "pending" | "confirmed" | "rejected";
+
+export type DuplicateCandidateInvoiceSummary = {
+  id: string;
+  supplier_name: string;
+  invoice_number: string | null;
+  invoice_date: string | null;
+  amount_ttc: number;
+  status: InvoiceStatus;
+  document_file_name: string | null;
+};
+
+export type DuplicateCandidate = {
+  id: string;
+  invoice_a: DuplicateCandidateInvoiceSummary;
+  invoice_b: DuplicateCandidateInvoiceSummary;
+  similarity_score: number;
+  matched_signals: DuplicateSignal[];
+  status: DuplicateCandidateStatus;
+  created_at: string;
+  reviewed_at: string | null;
+  reviewed_by: string | null;
+};
+
+export const EXCLUSION_REASONS = [
+  "duplicate",
+  "not_accounting",
+  "certificate",
+  "membership_card",
+  "agreement",
+  "booking_confirmation",
+  "cash_movement",
+  "currency_not_converted",
+  "unreadable",
+  "other",
+] as const;
+export type ExclusionReason = (typeof EXCLUSION_REASONS)[number];
+
+export const EXCLUSION_REASON_LABELS: Record<ExclusionReason, string> = {
+  duplicate: "Doublon",
+  not_accounting: "Document non comptable",
+  certificate: "Attestation",
+  membership_card: "Carte d'adhérent",
+  agreement: "Convention",
+  booking_confirmation: "Confirmation de réservation",
+  cash_movement: "Mouvement de trésorerie",
+  currency_not_converted: "Devise non convertie",
+  unreadable: "Fichier illisible",
+  other: "Autre",
+};
+
+export type ExcludedDocument = {
+  id: string;
+  invoice_id: string;
+  supplier_name: string;
+  document_file_name: string | null;
+  reason: ExclusionReason;
+  linked_invoice_id: string | null;
+  decided_by: string;
+  decided_at: string;
+  comment: string | null;
+  reintegrated_at: string | null;
+  reintegrated_by: string | null;
+};

@@ -7,6 +7,8 @@ const LINKS = [
   { href: "/budget", label: "Dashboard" },
   { href: "/budget/import", label: "Import PDF" },
   { href: "/budget/factures", label: "Factures" },
+  { href: "/budget/doublons", label: "Doublons" },
+  { href: "/budget/exclus", label: "Exclus" },
   { href: "/budget/synthese", label: "Synthèse mensuelle" },
 ];
 

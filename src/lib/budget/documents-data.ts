@@ -6,27 +6,20 @@ import { ORG_ID } from "./fallback-data";
 import {
   createFallbackDocument,
   findFallbackDocumentByHash,
+  getFallbackDocument,
   listFallbackDocuments,
   updateFallbackDocument,
 } from "./documents-fallback-store";
 import { createFallbackInvoice } from "./invoices-fallback-store";
-import { getInvoicesForYear } from "./invoices-data";
+import { bulkUpdateStatus, getInvoicesForYear } from "./invoices-data";
+import { scanForDuplicates } from "./duplicates-data";
 import { extractNativeText } from "./pdf-extraction";
 import { recognizeScannedPdf } from "./ocr";
 import { blendConfidence, decideImportStatus, parseInvoiceText } from "./invoice-parser";
-import type { DocumentRecord, ImportResult, InvoiceInput } from "./types";
+import type { DocumentRecord, ImportResult, Invoice, InvoiceInput } from "./types";
 
-export async function listDocuments(): Promise<DocumentRecord[]> {
-  if (!isSupabaseConfigured) return listFallbackDocuments();
-
-  const { data, error } = await supabase
-    .from("documents")
-    .select("*")
-    .order("uploaded_at", { ascending: false })
-    .limit(100);
-  if (error) throw error;
-
-  return (data ?? []).map((row) => ({
+function mapDocumentRow(row: DocumentRow): DocumentRecord {
+  return {
     id: row.id,
     file_name: row.file_name,
     file_hash: row.file_hash,
@@ -39,7 +32,28 @@ export async function listDocuments(): Promise<DocumentRecord[]> {
     processed_at: row.processed_at,
     invoice_id: null,
     duplicate_of_document_id: row.duplicate_of_document_id,
-  }));
+  };
+}
+
+export async function listDocuments(): Promise<DocumentRecord[]> {
+  if (!isSupabaseConfigured) return listFallbackDocuments();
+
+  const { data, error } = await supabase
+    .from("documents")
+    .select("*")
+    .order("uploaded_at", { ascending: false })
+    .limit(100);
+  if (error) throw error;
+
+  return (data ?? []).map(mapDocumentRow);
+}
+
+export async function getDocument(id: string): Promise<DocumentRecord | null> {
+  if (!isSupabaseConfigured) return getFallbackDocument(id);
+
+  const { data, error } = await supabase.from("documents").select("*").eq("id", id).maybeSingle();
+  if (error || !data) return null;
+  return mapDocumentRow(data);
 }
 
 /**
@@ -185,22 +199,44 @@ async function finalizeParsedInvoice(params: {
 
   const invoice = await createDraftInvoice(document.id, invoiceInput, overallConfidence);
 
+  // The document's raw_text must be saved *before* scanning for duplicates —
+  // the fuzzy comparison reads it back via invoice.document_id, including
+  // for this very invoice, so an unpatched (still-null) raw_text would
+  // silently drop the text-similarity signal for a same-run comparison.
   await patchDocument(document.id, {
-    status: invoiceStatus,
     raw_text: rawText,
     ocr_used: ocrUsed,
-    processed_at: new Date().toISOString(),
     invoice_id: invoice.id,
   });
+
+  // A probable duplicate (fuzzy match, not a hash-identical file — that's
+  // already handled earlier) always holds the invoice back for review, even
+  // if parsing alone was confident enough to import outright.
+  const duplicateMatches = await scanForDuplicates(invoice);
+  let finalStatus = invoiceStatus;
+  if (duplicateMatches.length > 0 && finalStatus === "imported") {
+    await bulkUpdateStatus([invoice.id], "to_review");
+    finalStatus = "to_review";
+  }
+
+  await patchDocument(document.id, {
+    status: finalStatus,
+    processed_at: new Date().toISOString(),
+  });
+
+  const duplicateNote =
+    duplicateMatches.length > 0
+      ? ` Doublon probable détecté (score ${Math.round(Math.max(...duplicateMatches.map((m) => m.score)) * 100)}%) — voir /budget/doublons.`
+      : "";
 
   return {
     documentId: document.id,
     fileName,
-    status: invoiceStatus,
+    status: finalStatus,
     message:
-      invoiceStatus === "imported"
+      finalStatus === "imported"
         ? `Facture importée${ocrUsed ? " (OCR)" : ""} (confiance ${Math.round(overallConfidence * 100)}%)${noteSuffix} — à catégoriser dans Factures.`
-        : `À vérifier : champs incertains ou montants incohérents (confiance ${Math.round(overallConfidence * 100)}%)${noteSuffix}.`,
+        : `À vérifier : champs incertains ou montants incohérents (confiance ${Math.round(overallConfidence * 100)}%)${noteSuffix}.${duplicateNote}`,
     invoiceId: invoice.id,
     confidenceScore: overallConfidence,
   };
@@ -244,7 +280,7 @@ async function patchDocument(id: string, patch: Partial<DocumentRecord>) {
   return data;
 }
 
-async function createDraftInvoice(documentId: string, input: InvoiceInput, confidence: number) {
+async function createDraftInvoice(documentId: string, input: InvoiceInput, confidence: number): Promise<Invoice> {
   // Bypasses the manual-entry validation path (invoices-data.ts's createInvoice
   // requires at least one category allocation) — an imported draft has none
   // yet, pending categorization or module 6's automatic suggestion.
@@ -275,7 +311,12 @@ async function createDraftInvoice(documentId: string, input: InvoiceInput, confi
     .select("*")
     .single();
   if (error) throw error;
-  return data;
+  return {
+    ...data,
+    status: data.status as Invoice["status"],
+    accounting_month: data.accounting_month ?? input.accounting_month,
+    allocations: [],
+  };
 }
 
 // Re-exported so /budget/import can resolve invoices created by this pipeline for its recap list.

@@ -1,3 +1,4 @@
+import { getGlobalStore } from "./global-store";
 import type { DocumentRecord } from "./types";
 
 // In-memory demo store for uploaded documents, mirroring
@@ -5,15 +6,21 @@ import type { DocumentRecord } from "./types";
 // Raw PDF bytes are never retained here (no object storage in demo mode) —
 // only the extracted text and pipeline outcome are kept.
 
-const documents: DocumentRecord[] = [];
-let nextId = 1;
+const state = getGlobalStore("documents", () => ({
+  documents: [] as DocumentRecord[],
+  nextId: 1,
+}));
 
 export function listFallbackDocuments(): DocumentRecord[] {
-  return [...documents].sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at));
+  return [...state.documents].sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at));
 }
 
 export function findFallbackDocumentByHash(hash: string): DocumentRecord | null {
-  return documents.find((d) => d.file_hash === hash) ?? null;
+  return state.documents.find((d) => d.file_hash === hash) ?? null;
+}
+
+export function getFallbackDocument(id: string): DocumentRecord | null {
+  return state.documents.find((d) => d.id === id) ?? null;
 }
 
 export function createFallbackDocument(
@@ -21,7 +28,7 @@ export function createFallbackDocument(
 ): DocumentRecord {
   const now = new Date().toISOString();
   const record: DocumentRecord = {
-    id: `doc-${nextId++}`,
+    id: `doc-${state.nextId++}`,
     file_name: input.file_name,
     file_hash: input.file_hash,
     file_size_bytes: input.file_size_bytes,
@@ -34,13 +41,13 @@ export function createFallbackDocument(
     invoice_id: null,
     duplicate_of_document_id: null,
   };
-  documents.push(record);
+  state.documents.push(record);
   return record;
 }
 
 export function updateFallbackDocument(id: string, patch: Partial<DocumentRecord>): DocumentRecord | null {
-  const index = documents.findIndex((d) => d.id === id);
+  const index = state.documents.findIndex((d) => d.id === id);
   if (index === -1) return null;
-  documents[index] = { ...documents[index], ...patch };
-  return documents[index];
+  state.documents[index] = { ...state.documents[index], ...patch };
+  return state.documents[index];
 }

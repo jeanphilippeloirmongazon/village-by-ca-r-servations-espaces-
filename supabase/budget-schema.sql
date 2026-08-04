@@ -218,11 +218,15 @@ create type public.exclusion_reason as enum (
   'booking_confirmation', 'cash_movement', 'currency_not_converted', 'unreadable', 'other'
 );
 
+-- Exclusion is a decision about an *invoice* (a document without accounting
+-- value never becomes an invoice with allocations in the first place — see
+-- the pipeline in src/lib/budget/documents-data.ts), so this references
+-- invoices rather than documents directly.
 create table if not exists public.excluded_documents (
   id uuid primary key default gen_random_uuid(),
-  document_id uuid not null references public.documents (id) on delete cascade,
+  invoice_id uuid not null references public.invoices (id) on delete cascade,
   reason public.exclusion_reason not null,
-  linked_document_id uuid references public.documents (id),
+  linked_invoice_id uuid references public.invoices (id),
   decided_by uuid references public.profiles (id),
   decided_at timestamptz not null default now(),
   comment text,
@@ -230,18 +234,20 @@ create table if not exists public.excluded_documents (
   reintegrated_by uuid references public.profiles (id)
 );
 
-create index if not exists excluded_documents_document_id_idx on public.excluded_documents (document_id);
+create index if not exists excluded_documents_invoice_id_idx on public.excluded_documents (invoice_id);
 
 create table if not exists public.duplicate_candidates (
   id uuid primary key default gen_random_uuid(),
-  document_a_id uuid not null references public.documents (id) on delete cascade,
-  document_b_id uuid not null references public.documents (id) on delete cascade,
+  invoice_a_id uuid not null references public.invoices (id) on delete cascade,
+  invoice_b_id uuid not null references public.invoices (id) on delete cascade,
   similarity_score numeric(4, 3) not null,
+  -- Which of section 8's weighted signals matched, e.g. {invoice_number_supplier,amount_ttc}.
+  matched_signals text[] not null default '{}',
   status text not null default 'pending', -- 'pending' | 'confirmed' | 'rejected'
   reviewed_by uuid references public.profiles (id),
   reviewed_at timestamptz,
   created_at timestamptz not null default now(),
-  constraint duplicate_candidates_distinct_documents check (document_a_id <> document_b_id)
+  constraint duplicate_candidates_distinct_invoices check (invoice_a_id <> invoice_b_id)
 );
 
 create index if not exists duplicate_candidates_status_idx on public.duplicate_candidates (status);

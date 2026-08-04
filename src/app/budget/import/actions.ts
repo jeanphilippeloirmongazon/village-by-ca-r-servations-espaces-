@@ -27,6 +27,7 @@ export async function importPdfAction(formData: FormData): Promise<ImportResult>
   const result = await processUploadedPdf(file.name, buffer, fiscalYear.id);
 
   revalidatePath("/budget/factures");
+  revalidatePath("/budget/doublons");
   revalidatePath("/budget");
 
   return result;

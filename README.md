@@ -60,8 +60,17 @@ navigateur (perdues au rechargement de la page).
     manuelle. Les factures importées n'ont pas encore de catégorie
     (à assigner dans Factures) : la suggestion automatique est une étape
     ultérieure du plan.
-  - Classification automatique et administration (rôles, doublons par
-    similarité) arrivent aux étapes suivantes du plan.
+  - `/budget/doublons` — doublons détectés par similarité (fournisseur,
+    n° de facture, montant TTC, date à ±3 jours, nom de fichier, texte
+    source) sur des fichiers différents (l'empreinte SHA-256 identique est
+    déjà filtrée à l'import). Chaque candidat affiche les deux factures
+    côte à côte, le score et les signaux concordants ; « Exclure celle-ci »
+    ou « Ce n'est pas un doublon ». Aucune facture en attente de revue
+    n'est comptée dans le réalisé.
+  - `/budget/exclus` — documents écartés du réalisé (doublons confirmés,
+    documents non comptables, attestations, cartes d'adhérent…), avec
+    motif, décideur, date, commentaire et réintégration réversible.
+  - Classification automatique arrive à une étape ultérieure du plan.
 
 ## Structure
 
@@ -84,7 +93,10 @@ Couvre les règles de calcul budgétaire (`src/lib/budget/calculations.test.ts`)
 taux théorique, seuils de statut (vert/orange/rouge/gris), méthodes de
 prévisionnel, cohérence HT+TVA=TTC ; la synthèse mensuelle
 (`src/lib/budget/monthly-synthesis.test.ts`) : agrégation par mois, exclusion
-des factures non validées, cumul et écarts au budget ; et l'extraction PDF
+des factures non validées, cumul et écarts au budget ; l'extraction PDF
 (`src/lib/budget/invoice-parser.test.ts`) : parsing des montants, dates,
 n° de facture, gestion des séparateurs de milliers, score de confiance,
-fusion de la confiance OCR, décision d'import (« Importé » vs « À vérifier »).
+fusion de la confiance OCR, décision d'import (« Importé » vs « À vérifier ») ;
+et la détection de doublons (`src/lib/budget/duplicate-detection.test.ts`) :
+similarité de noms de fichiers et de texte, proximité de dates, score
+combiné et seuil de détection.

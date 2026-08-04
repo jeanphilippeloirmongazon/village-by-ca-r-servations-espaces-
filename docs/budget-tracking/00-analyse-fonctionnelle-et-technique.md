@@ -264,7 +264,7 @@ intégré au réalisé tant que non tranché.
 | 4 | Upload PDF + extraction texte natif (sans OCR) + parsing + contrôle cohérence | import "PDF texte" | ✅ livré (voir §11 pour les limites observées) |
 | 5 | OCR (tesseract.js) pour PDF scannés | import PDF complet | ✅ livré (français uniquement, voir §12) |
 | 6 | Classification automatique + règles + ventilation multi-catégorie | affectation assistée | 🟡 ventilation multi-catégorie livrée à l'étape 3 ; suggestion automatique + règles restantes |
-| 7 | Détection de doublons + documents exclus | fiabilisation | à venir |
+| 7 | Détection de doublons + documents exclus | fiabilisation | ✅ livré (seuil recalibré après test réel, voir §14) |
 | 8 | Import Excel historique + exports Excel/CSV/PDF | bascule depuis l'existant | à venir |
 | 9 | Administration (utilisateurs/rôles), journal d'audit | sécurité/gouvernance | à venir |
 | 10 | Tests (règles de calcul, doublons, RLS), jeu de démo complet | recette | 🟡 tests de calcul (budget + synthèse mensuelle) livrés ; doublons/RLS restants |
@@ -378,3 +378,60 @@ intégré au réalisé tant que non tranché.
   facture (Document AI, Textract, Form Recognizer) — d'où le seuil de
   confiance à 60 % et le fait qu'aucune facture OCRisée n'est jamais
   auto-validée sans passage par « À vérifier » en cas de doute.
+
+## 14. Retour d'expérience — module 7 (doublons et documents exclus)
+
+- **Modèle de données** : `duplicate_candidates` et `excluded_documents`
+  référencent des **factures** (`invoices`), pas des documents bruts — une
+  exclusion est une décision sur une facture (motif, lien vers une autre
+  facture, décideur, réversibilité), cohérent avec le fait qu'un document
+  non comptable ne devient jamais une facture à part entière dans le
+  pipeline. Le schéma initial du module 1 les avait rattachés à `documents`
+  par anticipation ; corrigé sans risque, aucune donnée n'existant encore
+  dans un projet Supabase réel. Au passage, l'enum partagé entre le statut
+  des factures et celui des documents a été séparé en deux
+  (`invoice_status` / `document_processing_status`) — les deux cycles de
+  vie sont différents (un document n'est jamais « validé » ou
+  « comptabilisé », par exemple).
+- **Fournisseur et n° de facture scorés séparément.** Le premier jet
+  combinait « n° de facture + fournisseur identiques » en un seul signal à
+  0,4 (comme décrit en section 8). En testant avec deux vraies factures
+  quasi identiques (même fournisseur, même montant, même date, texte
+  quasi identique, mais dont l'extraction n'avait pas su lire le numéro de
+  facture — un échec de parsing déjà rencontré au module 3), le doublon
+  n'était jamais détecté : sans numéro de facture, ce signal à 0,4 ne
+  contribuait jamais, et les signaux restants ne suffisaient pas à
+  atteindre 0,85. Corrigé en séparant fournisseur (0,15) et n° de facture
+  (0,25) en deux signaux indépendants — un fournisseur identique compte
+  désormais même si le numéro n'a pas pu être extrait, ce qui est le cas
+  le plus fréquent en pratique.
+- **Seuil recalibré de 0,85 à 0,65** après ce même test : même avec les
+  signaux séparés, une paire de factures identiques mais sans numéro
+  extrait (fournisseur + montant + date + texte, sans nom de fichier
+  proche) plafonne autour de 0,65. Un seuil à 0,85 aurait nécessité un nom
+  de fichier très proche en plus — rarement le cas en pratique (factures
+  reçues par des canaux différents, renommées, etc.). 0,65 reste
+  suffisamment strict : un seul signal fort (ex. fournisseur + n° de
+  facture sans le reste) ne suffit pas à franchir le seuil.
+- **Bug réel trouvé en testant dans le navigateur (pas seulement en
+  tests unitaires)** : le texte source (`raw_text`) du document en cours
+  de traitement n'était enregistré en base **qu'après** l'appel à la
+  détection de doublons, alors que celle-ci le relit immédiatement pour
+  comparer les textes — le signal de similarité de texte était donc
+  systématiquement absent pour la facture qui vient d'être importée.
+  Corrigé en enregistrant le texte extrait avant de lancer la détection.
+- **Stores de démonstration et `globalThis`** : en testant le flux complet
+  (upload → détection → page `/budget/doublons`), une page pourtant à jour
+  affichait « Aucun doublon en attente » alors que la facture venait d'être
+  détectée comme doublon probable. Cause réelle : la Server Action d'import
+  ne revalidait pas le chemin `/budget/doublons` (`revalidatePath`), et
+  Next.js sert cette page comme contenu statique pré-généré tant qu'elle
+  n'est pas explicitement invalidée. Corrigé en ajoutant l'appel manquant.
+  En creusant cette panne, les stores de démonstration en mémoire
+  (`*-fallback-store.ts`) ont aussi été rendus plus robustes en les
+  rattachant à `globalThis` plutôt qu'à de simples variables de module —
+  une Server Action et une page peuvent finir dans des chunks de bundle
+  séparés qui, selon la configuration, ne partagent pas forcément la même
+  instance de module ; `globalThis` garantit un singleton unique quel que
+  soit le découpage, à la manière du pattern classique pour un client
+  Prisma en développement Next.js.

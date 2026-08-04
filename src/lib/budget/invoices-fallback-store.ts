@@ -1,3 +1,4 @@
+import { getGlobalStore } from "./global-store";
 import type { Invoice, InvoiceHistoryEntry, InvoiceInput } from "./types";
 import { FALLBACK_FISCAL_YEAR } from "./fallback-data";
 
@@ -136,25 +137,27 @@ const seed: Invoice[] = [
   invoice({ id: "inv-081", supplier: "TotalEnergies", categoryId: "cat-charges", month: 7, amountHT: 800, status: "processing", confidence: null }),
 ];
 
-let invoices: Invoice[] = seed.map((inv) => ({ ...inv, allocations: [...inv.allocations] }));
-const history: InvoiceHistoryEntry[] = [];
-let nextId = 100;
+const state = getGlobalStore("invoices", () => ({
+  invoices: seed.map((inv) => ({ ...inv, allocations: [...inv.allocations] })) as Invoice[],
+  history: [] as InvoiceHistoryEntry[],
+  nextId: 100,
+}));
 
 export function listFallbackInvoices(): Invoice[] {
-  return invoices;
+  return state.invoices;
 }
 
 export function getFallbackInvoice(id: string): Invoice | null {
-  return invoices.find((i) => i.id === id) ?? null;
+  return state.invoices.find((i) => i.id === id) ?? null;
 }
 
 export function getFallbackHistory(invoiceId: string): InvoiceHistoryEntry[] {
-  return history.filter((h) => h.invoice_id === invoiceId).sort((a, b) => b.created_at.localeCompare(a.created_at));
+  return state.history.filter((h) => h.invoice_id === invoiceId).sort((a, b) => b.created_at.localeCompare(a.created_at));
 }
 
 function recordHistory(invoiceId: string, action: string, detail: string) {
-  history.push({
-    id: `hist-${history.length + 1}`,
+  state.history.push({
+    id: `hist-${state.history.length + 1}`,
     invoice_id: invoiceId,
     action,
     detail,
@@ -167,7 +170,7 @@ export function createFallbackInvoice(
   input: InvoiceInput,
   meta?: { documentId?: string; confidenceScore?: number }
 ): Invoice {
-  const id = `inv-${nextId++}`;
+  const id = `inv-${state.nextId++}`;
   const now = new Date().toISOString();
   const newInvoice: Invoice = {
     id,
@@ -201,16 +204,16 @@ export function createFallbackInvoice(
       comment: null,
     })),
   };
-  invoices = [newInvoice, ...invoices];
+  state.invoices = [newInvoice, ...state.invoices];
   recordHistory(id, "creation", `Facture créée manuellement (${newInvoice.supplier_name})`);
   return newInvoice;
 }
 
 export function updateFallbackInvoice(id: string, input: InvoiceInput): Invoice | null {
-  const index = invoices.findIndex((i) => i.id === id);
+  const index = state.invoices.findIndex((i) => i.id === id);
   if (index === -1) return null;
 
-  const existing = invoices[index];
+  const existing = state.invoices[index];
   const updated: Invoice = {
     ...existing,
     supplier_name: input.supplier_name,
@@ -239,7 +242,7 @@ export function updateFallbackInvoice(id: string, input: InvoiceInput): Invoice 
       comment: null,
     })),
   };
-  invoices = [...invoices.slice(0, index), updated, ...invoices.slice(index + 1)];
+  state.invoices = [...state.invoices.slice(0, index), updated, ...state.invoices.slice(index + 1)];
 
   if (existing.status !== updated.status) {
     recordHistory(id, "statut", `Statut changé de "${existing.status}" à "${updated.status}"`);
@@ -249,14 +252,14 @@ export function updateFallbackInvoice(id: string, input: InvoiceInput): Invoice 
 }
 
 export function deleteFallbackInvoice(id: string): boolean {
-  const before = invoices.length;
-  invoices = invoices.filter((i) => i.id !== id);
-  return invoices.length < before;
+  const before = state.invoices.length;
+  state.invoices = state.invoices.filter((i) => i.id !== id);
+  return state.invoices.length < before;
 }
 
 export function bulkUpdateFallbackStatus(ids: string[], status: Invoice["status"]): number {
   let count = 0;
-  invoices = invoices.map((inv) => {
+  state.invoices = state.invoices.map((inv) => {
     if (!ids.includes(inv.id)) return inv;
     count += 1;
     recordHistory(inv.id, "statut", `Statut changé en masse vers "${status}"`);
